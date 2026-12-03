@@ -7,7 +7,7 @@ import {
   SQLiteRoutineRepository,
   SQLiteSuggestionRepository,
 } from './sqlitePlanningRepositories';
-import { SQLiteTaskHistoryRepository, SQLiteTaskRepository } from './sqliteTaskRepositories';
+import { SQLiteTaskHistoryRepository, SQLiteTaskRepository, SQLiteTaskSeriesRepository } from './sqliteTaskRepositories';
 import { SQLiteTimeSessionRepository } from './sqliteTimeSessionRepository';
 import {
   SQLiteCategoryRepository,
@@ -23,6 +23,7 @@ export function createSQLiteRepositories(db: SqlExecutor): Repositories {
     categories: new SQLiteCategoryRepository(db),
     tasks: new SQLiteTaskRepository(db),
     taskHistory: new SQLiteTaskHistoryRepository(db),
+    series: new SQLiteTaskSeriesRepository(db),
     sessions: new SQLiteTimeSessionRepository(db),
     routines: new SQLiteRoutineRepository(db),
     goals: new SQLiteGoalRepository(db),

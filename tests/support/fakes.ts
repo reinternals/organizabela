@@ -13,6 +13,8 @@ import type {
   PlanningContext,
   ProviderStatus,
   SuggestionDraft,
+  TimerAction,
+  TimerNotificationContent,
 } from '@/domain/providers';
 import { runMigrations } from '@/infrastructure/database/migrations';
 
@@ -44,10 +46,45 @@ export class FakeNotificationProvider implements NotificationProvider {
 
   async cancel(id: string) {
     this.scheduled.delete(id);
+    this.timerScheduled.delete(id);
   }
 
   async cancelAll() {
     this.scheduled.clear();
+    this.timerScheduled.clear();
+  }
+
+  /** Notificações exibidas agora na barra (por identificador fixo). */
+  readonly presented = new Map<string, TimerNotificationContent>();
+  /** Substituições agendadas (identificador -> conteúdo e instante). */
+  readonly timerScheduled = new Map<string, { content: TimerNotificationContent; at: Date }>();
+  presentCalls = 0;
+  private actionListeners: ((a: TimerAction) => void)[] = [];
+
+  async present(identifier: string, content: TimerNotificationContent) {
+    this.presentCalls++;
+    this.presented.set(identifier, content);
+  }
+
+  async scheduleAt(identifier: string, content: TimerNotificationContent, at: Date) {
+    this.timerScheduled.set(identifier, { content, at });
+  }
+
+  async dismiss(identifier: string) {
+    this.presented.delete(identifier);
+    this.timerScheduled.delete(identifier);
+  }
+
+  onTimerAction(listener: (a: TimerAction) => void) {
+    this.actionListeners.push(listener);
+    return () => {
+      this.actionListeners = this.actionListeners.filter((l) => l !== listener);
+    };
+  }
+
+  /** Simula o toque em um botão da notificação com o app aberto. */
+  tap(action: TimerAction) {
+    for (const l of this.actionListeners) l(action);
   }
 }
 

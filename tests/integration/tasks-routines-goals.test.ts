@@ -16,13 +16,17 @@ describe('Tarefas', () => {
     expect(JSON.parse(rescheduled.newValue!).plannedDate).toBe('2026-12-02');
   });
 
-  it('tarefas não concluídas continuam disponíveis nos dias seguintes', async () => {
+  it('antes do fim do dia, a tarefa de ontem ainda aparece; depois é arquivada (nunca concluída ou apagada)', async () => {
     const { services, clock } = await createTestApp();
     const t = await services.tasks.create({ title: 'Ligar para o banco', plannedDate: '2026-12-01' });
-    clock.set('2026-12-03T12:00:00.000Z');
-    const day = await services.tasks.listForDay('2026-12-03');
-    expect(day.carriedOver.map((x) => x.id)).toEqual([t.id]);
-    expect((await services.tasks.get(t.id))?.status).toBe('pending'); // nunca vira "perdida"
+    // 02/12 às 00:30 local: o dia termina às 22:00 (perfil de teste), então 01/12 já acabou.
+    clock.set('2026-12-02T03:30:00.000Z');
+    await services.tasks.runMaintenance();
+    const day = await services.tasks.listForDay('2026-12-02');
+    expect(day.carriedOver).toEqual([]);
+    const stored = await services.tasks.get(t.id);
+    expect(stored?.status).toBe('pending'); // não vira concluída nem cancelada
+    expect(stored?.archivedAt).not.toBeNull();
   });
 
   it('não conclui tarefas automaticamente', async () => {
@@ -51,7 +55,9 @@ describe('Tarefas', () => {
     // reabrir e concluir de novo não duplica a próxima ocorrência
     await services.tasks.reopen(habit.id);
     const again = await services.tasks.complete(habit.id);
-    expect(again.next).toBeNull();
+    expect(again.next?.id).toBe(next?.id);
+    const day2 = await services.tasks.listRange('2026-12-02', '2026-12-02');
+    expect(day2.filter((t) => t.seriesId === habit.id)).toHaveLength(1);
   });
 
   it('valida categoria inexistente', async () => {
@@ -91,8 +97,14 @@ describe('Rotina e agenda', () => {
     const { services } = await createTestApp();
     const r = await services.routines.createRoutine({ name: 'R', recurrenceType: 'daily' });
     await expect(
-      services.routines.addItem(r.id, { title: 'x', weekdays: null, startTime: '10:00', endTime: '09:00' }),
-    ).rejects.toThrow(/depois do início/);
+      services.routines.addItem(r.id, { title: 'x', weekdays: null, startTime: '10:00', endTime: '10:00' }),
+    ).rejects.toThrow(/diferente do início/);
+    // fim antes do início = termina no dia seguinte (válido)
+    const [night] = await services.routines.addItem(r.id, { title: 'Plantão', weekdays: null, startTime: '22:00', endTime: '05:00' });
+    expect(night!.endTime).toBe('29:00');
+    await expect(
+      services.routines.addItem(r.id, { title: 'y', weekdays: null, startTime: '22:00', endTime: '06:00' }),
+    ).rejects.toThrow(/até 05:59/);
   });
 });
 

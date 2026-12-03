@@ -2,8 +2,9 @@ import { z } from 'zod';
 
 import { isTimeOfDay } from '@/core/dates';
 import { DomainError, notFound, validationError } from '@/core/errors';
+import { checkThemeContrast, normalizeHex, resolveThemeColors, THEME_COLOR_KEYS } from '@/domain/appearance/theme';
 import { CATEGORY_COLORS, DEFAULT_CATEGORIES, DEFAULT_PREFERENCES, preferencesSchema } from '@/domain/user/defaults';
-import type { Category, RoutineItemKind, User, UserPreferences } from '@/domain/types';
+import type { Category, RoutineItemKind, ThemeColorKey, User, UserPreferences } from '@/domain/types';
 
 import { nowIso, requireUser, type AppContext } from '../context';
 
@@ -175,6 +176,26 @@ export class ProfileService {
       await repos.users.update(updated);
       return updated;
     });
+  }
+
+  /**
+   * Salva as cores personalizadas. Valida o formato e o contraste mínimo de todas as
+   * combinações usadas na interface: uma paleta ilegível não é aceita.
+   * Objeto vazio = paleta original.
+   */
+  updateAppearance(colors: Partial<Record<ThemeColorKey, string>>): Promise<User> {
+    const clean: Partial<Record<ThemeColorKey, string>> = {};
+    for (const [key, value] of Object.entries(colors)) {
+      if (!(THEME_COLOR_KEYS as string[]).includes(key) || !value) continue;
+      const hex = normalizeHex(value);
+      if (!hex) return Promise.reject(validationError(`Cor inválida: ${value}. Use o formato #RRGGBB.`));
+      clean[key as ThemeColorKey] = hex;
+    }
+    const issues = checkThemeContrast(resolveThemeColors(clean));
+    if (issues.length > 0) {
+      return Promise.reject(validationError(`Contraste insuficiente. ${issues[0]!.message}`, { issues }));
+    }
+    return this.updatePreferences({ appearance: { colors: clean } });
   }
 
   // ------------------------------------------------------------------ categorias

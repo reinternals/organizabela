@@ -3,13 +3,15 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { toUserMessage } from '@/core/errors';
 
-import { colors, spacing } from '../../theme/tokens';
+import { useColors } from '../../theme/theme';
+import { spacing } from '../../theme/tokens';
 import { AppText } from './AppText';
 import { Button, Card, type IconName } from './primitives';
 
 /** Estados obrigatórios de tela (spec §7): carregando, vazio, erro e sucesso. */
 
 export function LoadingState({ label = 'Carregando…' }: { label?: string }) {
+  const colors = useColors();
   return (
     <View style={{ padding: spacing.xxl, alignItems: 'center', gap: spacing.md }} accessibilityLiveRegion="polite">
       <ActivityIndicator color={colors.primary} size="large" />
@@ -29,6 +31,7 @@ export function EmptyState({
   message?: string;
   action?: { label: string; onPress: () => void };
 }) {
+  const colors = useColors();
   return (
     <Card tone="pink" style={{ alignItems: 'center', paddingVertical: spacing.xl }}>
       <View style={{ backgroundColor: colors.surface, borderRadius: 40, padding: spacing.md }}>
@@ -48,6 +51,7 @@ export function EmptyState({
 }
 
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
+  const colors = useColors();
   return (
     <Card tone="butter" style={{ alignItems: 'center' }}>
       <Ionicons name="cloud-offline-outline" size={28} color={colors.warningDeep} />
@@ -60,6 +64,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
 }
 
 export function SuccessBanner({ message }: { message: string }) {
+  const colors = useColors();
   return (
     <Card tone="mint" style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
       <Ionicons name="checkmark-circle" size={20} color={colors.successDeep} />

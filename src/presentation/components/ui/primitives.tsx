@@ -14,7 +14,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors, MIN_TOUCH, palette, radius, shadow, spacing } from '../../theme/tokens';
+import { useColors } from '../../theme/theme';
+import { cardTones, MIN_TOUCH, radius, shadow, spacing } from '../../theme/tokens';
 import { AppText } from './AppText';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -36,9 +37,10 @@ export function Screen({
   refreshControl?: ComponentProps<typeof ScrollView>['refreshControl'];
   footer?: ReactNode;
 }) {
+  const colors = useColors();
   const content = padded ? styles.padded : undefined;
   return (
-    <SafeAreaView style={styles.screen} edges={edges}>
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={edges}>
       {scroll ? (
         <ScrollView
           contentContainerStyle={[content, styles.scrollContent]}
@@ -70,14 +72,8 @@ export function Card({
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
-  const bg = {
-    surface: colors.surface,
-    pink: palette.pinkLight,
-    lavender: '#EEE9FB',
-    sky: '#EAF4FC',
-    butter: '#FFF7E0',
-    mint: '#E9F7EF',
-  }[tone];
+  const colors = useColors();
+  const bg = tone === 'surface' ? colors.surface : cardTones[tone];
   const body = <View style={[styles.card, { backgroundColor: bg }, style]}>{children}</View>;
   if (!onPress) return body;
   return (
@@ -117,6 +113,7 @@ export function Button({
   style?: StyleProp<ViewStyle>;
   accessibilityHint?: string;
 }) {
+  const colors = useColors();
   const v = {
     primary: { bg: colors.primary, fg: colors.textOnPrimary, border: colors.primary },
     secondary: { bg: colors.surface, fg: colors.primary, border: colors.primarySoft },
@@ -146,7 +143,13 @@ export function Button({
       ) : (
         <>
           {icon && <Ionicons name={icon} size={small ? 16 : 18} color={v.fg} />}
-          <AppText variant={small ? 'caption' : 'bodyStrong'} color={v.fg} style={small && { fontWeight: '600' }}>
+          {/* O rótulo pode encolher e quebrar linha: nunca é cortado em telas estreitas. */}
+          <AppText
+            variant={small ? 'caption' : 'bodyStrong'}
+            color={v.fg}
+            style={[styles.buttonLabel, small && { fontWeight: '600' }]}
+            maxFontSizeMultiplier={1.6}
+          >
             {label}
           </AppText>
         </>
@@ -159,7 +162,7 @@ export function IconButton({
   icon,
   onPress,
   label,
-  color = colors.primary,
+  color,
   size = 22,
   background,
 }: {
@@ -170,6 +173,7 @@ export function IconButton({
   size?: number;
   background?: string;
 }) {
+  const colors = useColors();
   return (
     <Pressable
       onPress={onPress}
@@ -178,7 +182,7 @@ export function IconButton({
       hitSlop={6}
       style={({ pressed }) => [styles.iconButton, background ? { backgroundColor: background } : null, pressed && { opacity: 0.6 }]}
     >
-      <Ionicons name={icon} size={size} color={color} />
+      <Ionicons name={icon} size={size} color={color ?? colors.primary} />
     </Pressable>
   );
 }
@@ -186,6 +190,7 @@ export function IconButton({
 // ------------------------------------------------------------------ Form
 
 export function Field({ label, error, hint, children }: { label: string; error?: string | null; hint?: string; children: ReactNode }) {
+  const colors = useColors();
   return (
     <View style={{ gap: spacing.xs }}>
       <AppText variant="caption" style={{ fontWeight: '600' }}>
@@ -211,12 +216,13 @@ export function TextField({
   hint,
   ...input
 }: TextInputProps & { label: string; error?: string | null; hint?: string }) {
+  const colors = useColors();
   return (
     <Field label={label} error={error} hint={hint}>
       <TextInput
         placeholderTextColor={colors.textMuted}
         accessibilityLabel={label}
-        style={[styles.input, input.multiline && { minHeight: 88, textAlignVertical: 'top' }, error ? { borderColor: colors.danger } : null]}
+        style={[styles.input, { borderColor: colors.border, backgroundColor: colors.surface, color: colors.text }, input.multiline && { minHeight: 88, textAlignVertical: 'top' }, error ? { borderColor: colors.danger } : null]}
         {...input}
       />
     </Field>
@@ -234,6 +240,7 @@ export function ToggleRow({
   value: boolean;
   onChange: (v: boolean) => void;
 }) {
+  const colors = useColors();
   return (
     <Pressable
       onPress={() => onChange(!value)}
@@ -275,6 +282,7 @@ export function Chip({
   color?: string;
   icon?: IconName;
 }) {
+  const colors = useColors();
   return (
     <Pressable
       onPress={onPress}
@@ -289,7 +297,7 @@ export function Chip({
       ]}
     >
       {icon && <Ionicons name={icon} size={14} color={colors.text} />}
-      <AppText variant="caption" style={{ fontWeight: selected ? '700' : '500' }}>
+      <AppText variant="caption" style={{ fontWeight: selected ? '700' : '500', flexShrink: 1 }}>
         {label}
       </AppText>
     </Pressable>
@@ -342,26 +350,28 @@ export function MultiChipGroup<T extends string | number>({
 
 // ------------------------------------------------------------------ Feedback
 
-export function ProgressBar({ value, color = colors.primary, height = 10, label }: { value: number; color?: string; height?: number; label?: string }) {
+export function ProgressBar({ value, color, height = 10, label }: { value: number; color?: string; height?: number; label?: string }) {
+  const colors = useColors();
   const pct = Math.max(0, Math.min(1, value));
   return (
     <View
       accessibilityRole="progressbar"
       accessibilityLabel={label}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(pct * 100) }}
-      style={[styles.progressTrack, { height, borderRadius: height }]}
+      style={[styles.progressTrack, { height, borderRadius: height, backgroundColor: colors.surfaceAlt }]}
     >
-      <View style={{ width: `${pct * 100}%`, height, borderRadius: height, backgroundColor: color }} />
+      <View style={{ width: `${pct * 100}%`, height, borderRadius: height, backgroundColor: color ?? colors.primary }} />
     </View>
   );
 }
 
 export function SectionHeader({ title, action, icon }: { title: string; action?: { label: string; onPress: () => void }; icon?: IconName }) {
+  const colors = useColors();
   return (
     <View style={styles.sectionHeader}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flex: 1 }}>
         {icon && <Ionicons name={icon} size={16} color={colors.primary} />}
-        <AppText variant="subtitle" accessibilityRole="header">
+        <AppText variant="subtitle" accessibilityRole="header" style={{ flexShrink: 1 }}>
           {title}
         </AppText>
       </View>
@@ -370,11 +380,13 @@ export function SectionHeader({ title, action, icon }: { title: string; action?:
   );
 }
 
-export function Badge({ label, bg = colors.surfaceAlt, fg = colors.text, icon }: { label: string; bg?: string; fg?: string; icon?: IconName }) {
+export function Badge({ label, bg, fg, icon }: { label: string; bg?: string; fg?: string; icon?: IconName }) {
+  const colors = useColors();
+  const fore = fg ?? colors.text;
   return (
-    <View style={[styles.badge, { backgroundColor: bg }]}>
-      {icon && <Ionicons name={icon} size={12} color={fg} />}
-      <AppText variant="caption" color={fg} style={{ fontWeight: '600', fontSize: 12 }}>
+    <View style={[styles.badge, { backgroundColor: bg ?? colors.surfaceAlt }]}>
+      {icon && <Ionicons name={icon} size={12} color={fore} />}
+      <AppText variant="caption" color={fore} style={{ fontWeight: '600', fontSize: 12, flexShrink: 1 }}>
         {label}
       </AppText>
     </View>
@@ -382,12 +394,14 @@ export function Badge({ label, bg = colors.surfaceAlt, fg = colors.text, icon }:
 }
 
 /** Pequeno ornamento decorativo (estrelinhas/coração), escondido de leitores de tela. */
-export function Sparkle({ kind = 'sparkles', color = colors.primary, size = 14 }: { kind?: 'sparkles' | 'heart' | 'star' | 'flower'; color?: string; size?: number }) {
+export function Sparkle({ kind = 'sparkles', color, size = 14 }: { kind?: 'sparkles' | 'heart' | 'star' | 'flower'; color?: string; size?: number }) {
+  const colors = useColors();
   const name: IconName = { sparkles: 'sparkles', heart: 'heart', star: 'star', flower: 'flower' }[kind] as IconName;
-  return <Ionicons name={name} size={size} color={color} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
+  return <Ionicons name={name} size={size} color={color ?? colors.primary} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
 }
 
 export function Divider() {
+  const colors = useColors();
   return <View style={{ height: 1, backgroundColor: colors.border, marginVertical: spacing.sm }} />;
 }
 
@@ -400,32 +414,32 @@ export function Stack({ children, gap = spacing.md, style }: { children: ReactNo
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1 },
   padded: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   scrollContent: { paddingBottom: spacing.xxxl, gap: spacing.lg },
   card: { borderRadius: radius.lg, padding: spacing.lg, gap: spacing.sm, ...shadow.card },
   button: {
     minHeight: MIN_TOUCH,
     paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
     borderRadius: radius.pill,
     borderWidth: 1.5,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
+    maxWidth: '100%',
   },
-  buttonSmall: { minHeight: 36, paddingHorizontal: spacing.md },
+  buttonSmall: { minHeight: 36, paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
+  buttonLabel: { flexShrink: 1, textAlign: 'center' },
   iconButton: { minWidth: MIN_TOUCH, minHeight: MIN_TOUCH, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
   input: {
     minHeight: MIN_TOUCH,
     borderWidth: 1.5,
-    borderColor: colors.border,
     borderRadius: radius.md,
-    backgroundColor: colors.surface,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     fontSize: 15,
-    color: colors.text,
   },
   toggleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: MIN_TOUCH, paddingVertical: spacing.xs },
   chip: {
@@ -433,12 +447,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
     paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
     minHeight: 36,
+    maxWidth: '100%',
     borderRadius: radius.pill,
     borderWidth: 1.5,
   },
   chipGroup: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  progressTrack: { backgroundColor: colors.surfaceAlt, overflow: 'hidden', width: '100%' },
+  progressTrack: { overflow: 'hidden', width: '100%' },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.sm },
-  badge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: radius.pill, alignSelf: 'flex-start' },
+  badge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: radius.pill, alignSelf: 'flex-start', maxWidth: '100%' },
 });

@@ -56,6 +56,8 @@ export interface Services {
   backup: BackupService;
   demo: DemoDataService;
   data: DataService;
+  /** Provider de notificações ativo (para ouvir ações tocadas na notificação do Pomodoro). */
+  notificationProvider: NotificationProvider;
 }
 
 /** Raiz de composição (injeção de dependências). Sem efeitos colaterais além de construir objetos. */
@@ -67,7 +69,14 @@ export function createServices(deps: ServiceDeps): Services {
   tasks.addListener(notifications);
   const timer = new TimerService(ctx);
   const pomodoro = new PomodoroService(ctx, notifications);
-  const routines = new RoutineService(ctx);
+  // Concluir/cancelar/arquivar/excluir uma tarefa ou iniciar o cronômetro manual pode encerrar o
+  // Pomodoro: a notificação do cronômetro acompanha.
+  timer.onPomodoroInterrupted(() => pomodoro.refreshNotification());
+  const refreshPomodoro = async () => {
+    if (notifications.hasActiveTimerNotification()) await pomodoro.refreshNotification();
+  };
+  tasks.addListener({ taskChanged: refreshPomodoro, taskRemoved: refreshPomodoro });
+  const routines = new RoutineService(ctx, tasks);
   const goals = new GoalService(ctx, tasks);
   const assistant = new AssistantService(ctx, goals, deps.externalAI);
   assistant.setTaskListener(notifications);
@@ -82,7 +91,7 @@ export function createServices(deps: ServiceDeps): Services {
     pomodoro,
     routines,
     goals,
-    reports: new ReportService(ctx, goals),
+    reports: new ReportService(ctx, goals, tasks),
     reviews: new DailyReviewService(ctx),
     assistant,
     notifications,
@@ -91,5 +100,6 @@ export function createServices(deps: ServiceDeps): Services {
     backup,
     demo: new DemoDataService(ctx, tasks, routines, goals),
     data: new DataService(ctx, backup, deps.files ?? null),
+    notificationProvider: deps.notificationProvider,
   };
 }

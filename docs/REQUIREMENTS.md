@@ -23,7 +23,13 @@ e à evidência (teste). Status: ✅ implementado e testado · 🟡 parcial · �
 | 6.3 Rotina diária/semanal, recorrência, fixos, agenda dia/semana, conflitos, descanso/refeições | ✅ | `RoutineService`, `domain/schedule`, `app/(tabs)/rotina.tsx`, `app/routine/*` | `tasks-routines-goals.test.ts` (Rotina) |
 | 6.3 Fixos não alterados por sugestões | ✅ | `validator.ts`, `planner.ts` | `assistant.test.ts` |
 | 6.4 Tarefa com todos os campos e 5 status | ✅ | `domain/types.ts`, `taskRules.ts`, `TaskService` | `domain-rules.test.ts`, `tasks-routines-goals.test.ts` |
-| 6.4 Não concluídas continuam disponíveis; sem conclusão automática; histórico preservado | ✅ | `TaskService.listForDay`, `task_history` | `tasks-routines-goals.test.ts` |
+| 6.4 Não concluídas: **arquivadas ao fim do dia** (pedido v1.2, substitui o carry-over); sem conclusão automática; histórico preservado; restauração manual | ✅ | `TaskService.archiveExpired`, `restoreArchived`, `task/archived` | `improvements.test.ts` |
+| v1.2 Navegação livre para semanas futuras (sem depender de concluir) | ✅ | `TaskService.ensureOccurrencesThrough`, `task_series` | `improvements.test.ts` |
+| v1.2 Metas: pesquisa e lista completa ao vincular; numeração "k/N" das ocorrências | ✅ | `GoalService.listLinkCandidates`, `occurrencePosition`, `LinkTaskPicker` | `improvements.test.ts`, `ui/improvements.test.tsx` |
+| v1.2 Relatórios: cards de concluídas/pendentes abrem a lista exata | ✅ | `Report.completedTasks/pendingTasks`, `report/tasks` | ambos |
+| v1.2 Pomodoro na barra de notificações com pausar/retomar | ✅ (ver limitação D17) | `pomodoroNotification.ts`, `backgroundActions.ts` | `improvements.test.ts` |
+| v1.2 Personalização de cores com prévia, contraste e restauração | ✅ | `settings/appearance`, `useColors` | ambos |
+| v1.2 Barra inferior acima da navegação do Android; toggle de lembretes imediato; rótulos sem corte | ✅ | `tabBarMetrics`, `settings/index`, `Button` | `ui/improvements.test.tsx` |
 | 6.4 Recorrência | ✅ | `recurrence.ts`, `TaskService.createNextOccurrence` | `dates-recurrence.test.ts`, `tasks-routines-goals.test.ts` |
 | 6.5 Cronômetro: iniciar/pausar/retomar/encerrar/histórico/acumulado | ✅ | `TimerService`, `sessionOps.ts` | `timer.test.ts` |
 | 6.5 Planejado, sessão atual, total, restante | ✅ | `timeMath.ts`, `app/task/[id].tsx`, `app/(tabs)/foco.tsx` | `timer.test.ts`, `domain-rules.test.ts` |

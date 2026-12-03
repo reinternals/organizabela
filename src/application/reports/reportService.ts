@@ -5,6 +5,7 @@ import { OPEN_STATUSES } from '@/domain/tasks/taskRules';
 import type { DailyReview } from '@/domain/types';
 
 import type { GoalService } from '../goals/goalService';
+import type { OccurrenceProvider } from '../tasks/taskService';
 import { nowIso, requireUser, type AppContext } from '../context';
 
 /** Relatórios diário, semanal e mensal (spec §6.9) — somente dados locais. */
@@ -12,6 +13,7 @@ export class ReportService {
   constructor(
     private readonly ctx: AppContext,
     private readonly goals: GoalService,
+    private readonly occurrences?: OccurrenceProvider,
   ) {}
 
   async build(period: ReportPeriod, date: DateKey = toDateKey(this.ctx.clock.now())): Promise<Report & { period: ReportPeriod }> {
@@ -19,11 +21,13 @@ export class ReportService {
     const user = await repos.users.getCurrent();
     if (!user) throw notFound('Perfil', 'current');
     const { from, to } = periodRange(period, date, user.preferences.weekStartsOn);
+    await this.occurrences?.ensureOccurrencesThrough(to);
     const fromIso = startOfDay(from).toISOString();
     const toIso = endOfDayExclusive(to).toISOString();
 
-    const [plannedTasks, completedTasks, segments, categories, goals] = await Promise.all([
+    const [plannedTasks, archivedTasks, completedTasks, segments, categories, goals] = await Promise.all([
       repos.tasks.find({ userId: user.id, plannedFrom: from, plannedTo: to }),
+      repos.tasks.find({ userId: user.id, plannedFrom: from, plannedTo: to, archived: 'only' }),
       repos.tasks.findCompletedBetween(user.id, fromIso, toIso),
       repos.sessions.listWorkSegmentsBetween(user.id, fromIso, toIso),
       repos.categories.listByUser(user.id, true),
@@ -35,6 +39,7 @@ export class ReportService {
       to,
       now: this.ctx.clock.now(),
       plannedTasks,
+      archivedCount: archivedTasks.length,
       completedTasks,
       segments,
       categories,

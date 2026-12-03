@@ -180,7 +180,8 @@ describe('Validador determinístico', () => {
     const task = {
       id: 't', userId: 'u', categoryId: null, title: 'T', description: null, status: 'pending' as const, priority: 'medium' as const,
       plannedDate: '2026-12-01', scheduledStart: null, scheduledEnd: null, estimatedMinutes: 60, deadline: null, recurrence: null,
-      seriesId: null, isHabit: false, isFixed: false, completedAt: null, createdAt: 'x', updatedAt: 'x',
+      seriesId: null, isHabit: false, isFixed: false, completedAt: null, archivedAt: null, occurrenceDate: null, occurrenceIndex: null, occurrenceSlot: null,
+      createdAt: 'x', updatedAt: 'x',
     };
     const ctx = { now: new Date('2026-12-01T12:00:00.000Z'), wakeTime: '07:00', dayEndTime: '22:00', tasks: [task], routineItems: [] };
     const from = { plannedDate: '2026-12-01', start: null, end: null, estimatedMinutes: 60 };

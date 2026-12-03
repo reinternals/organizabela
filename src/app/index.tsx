@@ -3,10 +3,12 @@ import { View } from 'react-native';
 
 import { ErrorState, LoadingState } from '@/presentation/components/ui/states';
 import { useQuery } from '@/presentation/hooks/data';
-import { colors, spacing } from '@/presentation/theme/tokens';
+import { useColors } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/tokens';
 
 /** Porta de entrada: perfil local existente → Início; senão → Onboarding. */
 export default function Index() {
+  const colors = useColors();
   const { data, error, loading, reload } = useQuery((s) => s.profile.hasCompletedOnboarding());
   if (loading) {
     return (

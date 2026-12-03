@@ -69,6 +69,9 @@ Alternativa na nuvem: `npx eas-cli@latest build -p android --profile preview` (e
 | Assistente (motor local de regras) | ✅ | — |
 | Notificações locais | ✅ (com permissão do aparelho) | — |
 | Backup/restauração em arquivo JSON | ✅ | — |
+| Arquivamento automático e restauração de tarefas | ✅ | — |
+| Personalização de cores (Configurações › Aparência) | ✅ | — |
+| Pomodoro na barra de notificações com Pausar/Retomar | ✅ (APK; no Expo Go os botões só funcionam com o app aberto) | — |
 | IA externa (complemento do assistente) | — | proxy no backend (opcional) |
 | Telegram | — | proxy no backend (opcional) |
 | Sincronização Supabase | — | planejada (Fase 8); alterações ficam na fila local |

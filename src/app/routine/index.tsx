@@ -3,16 +3,18 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { weekdayShort } from '@/core/dates';
+import { displayTime, endsNextDay, weekdayShort } from '@/core/dates';
 import { ROUTINE_KIND_LABEL } from '@/domain/types';
 import { AppText } from '@/presentation/components/ui/AppText';
 import { Badge, Button, Card, ChipGroup, Row, Screen, TextField, ToggleRow } from '@/presentation/components/ui/primitives';
 import { EmptyState, ErrorState, LoadingState } from '@/presentation/components/ui/states';
 import { confirm, useMutation, useQuery } from '@/presentation/hooks/data';
-import { colors, spacing } from '@/presentation/theme/tokens';
+import { useColors } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/tokens';
 
 /** Edição de rotinas diárias e semanais (spec §6.3). */
 export default function RoutineEditor() {
+  const colors = useColors();
   const { data, error, loading, reload } = useQuery((s) => s.routines.listRoutines());
   const { run, running } = useMutation();
   const [name, setName] = useState('');
@@ -60,11 +62,11 @@ export default function RoutineEditor() {
               key={item.id}
               onPress={() => router.push(`/routine/item?id=${item.id}`)}
               accessibilityRole="button"
-              accessibilityLabel={`${item.title}, ${item.startTime} a ${item.endTime}`}
+              accessibilityLabel={`${item.title}, ${item.startTime} a ${displayTime(item.endTime)}${endsNextDay(item.endTime) ? ' do dia seguinte' : ''}`}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, opacity: pressed ? 0.7 : item.isActive ? 1 : 0.5 })}
             >
               <AppText variant="bodyStrong" color={colors.primary} style={{ width: 96 }}>
-                {`${item.startTime}–${item.endTime}`}
+                {`${item.startTime}–${displayTime(item.endTime)}${endsNextDay(item.endTime) ? '⁺¹' : ''}`}
               </AppText>
               <View style={{ flex: 1 }}>
                 <AppText>{item.title}</AppText>

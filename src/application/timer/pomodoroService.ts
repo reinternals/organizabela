@@ -1,4 +1,5 @@
 import { invalidState, notFound } from '@/core/errors';
+import type { TimerAction } from '@/domain/providers';
 import type { Repositories } from '@/domain/ports';
 import { isOpen } from '@/domain/tasks/taskRules';
 import {
@@ -28,10 +29,12 @@ export interface PomodoroState {
   config: PomodoroConfig;
 }
 
-/** Notificador opcional de fim de fase (notificação local). Falhas não interrompem o Pomodoro. */
-export interface PomodoroPhaseNotifier {
-  phaseStarted(phase: PomodoroPhase, endsAt: Date, taskTitle: string | null): Promise<void>;
-  phaseCancelled(): Promise<void>;
+/**
+ * Notificador opcional (notificação do cronômetro na barra do Android). Recebe o estado
+ * consolidado após cada mudança. Falhas nunca interrompem o Pomodoro.
+ */
+export interface PomodoroNotifier {
+  pomodoroChanged(state: PomodoroState): Promise<void>;
 }
 
 /** Intervalo após uma pausa em que o próximo foco continua o ciclo. */
@@ -46,26 +49,41 @@ const CONTINUE_CYCLE_WINDOW_MS = 60 * 60_000;
 export class PomodoroService {
   constructor(
     private readonly ctx: AppContext,
-    private readonly notifier?: PomodoroPhaseNotifier,
+    private readonly notifier?: PomodoroNotifier,
   ) {}
 
-  private async notifyStart(session: TimeSession, repos: Repositories) {
-    if (!this.notifier || session.status !== 'running' || !session.plannedSeconds || !isPomodoroPhase(session.type)) return;
-    const remaining = session.plannedSeconds - sessionElapsedSeconds(session, this.ctx.clock.now());
-    const endsAt = new Date(this.ctx.clock.now().getTime() + Math.max(0, remaining) * 1000);
-    const task = session.taskId ? await repos.tasks.getById(session.taskId) : null;
+  private async notify(state: PomodoroState) {
+    if (!this.notifier) return;
     try {
-      await this.notifier.phaseStarted(session.type, endsAt, task?.title ?? null);
+      await this.notifier.pomodoroChanged(state);
     } catch (error) {
-      this.ctx.logger.warn('Falha ao agendar aviso do Pomodoro', { error: String(error) });
+      this.ctx.logger.warn('Falha ao atualizar a notificação do Pomodoro', { error: String(error) });
     }
   }
 
-  private async notifyCancel() {
-    try {
-      await this.notifier?.phaseCancelled();
-    } catch (error) {
-      this.ctx.logger.warn('Falha ao cancelar aviso do Pomodoro', { error: String(error) });
+  /** Recalcula o estado e atualiza a notificação (ex.: tarefa concluída ou cronômetro manual iniciado). */
+  async refreshNotification(): Promise<void> {
+    if (!this.notifier) return;
+    const state = await this.ctx.uow.run((repos) => this.buildState(repos));
+    await this.notify(state);
+  }
+
+  /** Executa uma ação tocada na notificação (mesmo estado persistido usado pelo app). */
+  async handleNotificationAction(action: TimerAction): Promise<PomodoroState> {
+    switch (action) {
+      case 'pause':
+        return this.pause();
+      case 'resume':
+        return this.resume();
+      case 'stop':
+        return this.stop();
+      case 'focus': {
+        const state = await this.getState();
+        if (state.status === 'running' || state.status === 'paused') return state;
+        const taskId = state.task?.id ?? state.session?.taskId ?? null;
+        if (!taskId) return state;
+        return this.startFocus(taskId);
+      }
     }
   }
 
@@ -73,6 +91,8 @@ export class PomodoroService {
    * Encerra fases que já terminaram, no instante exato do término, encadeando foco -> pausa.
    * Chamado antes de qualquer leitura de estado; o resultado não depende de timers em memória.
    */
+  private settledChanges = 0;
+
   private async settle(repos: Repositories, config: PomodoroConfig, userId: string): Promise<TimeSession | null> {
     const now = this.ctx.clock.now();
     for (let guard = 0; guard < 4; guard++) {
@@ -83,6 +103,7 @@ export class PomodoroService {
       const remaining = running.plannedSeconds - running.durationSeconds;
       const phaseEnd = new Date(new Date(running.openSegmentStartedAt).getTime() + Math.max(0, remaining) * 1000);
       if (phaseEnd > now) return running;
+      this.settledChanges++;
 
       const endIso = phaseEnd.toISOString();
       await endSession(this.ctx, repos, running, endIso);
@@ -145,9 +166,12 @@ export class PomodoroService {
     };
   }
 
-  /** Estado atual (já consolidado). */
-  getState(): Promise<PomodoroState> {
-    return this.ctx.uow.run((repos) => this.buildState(repos));
+  /** Estado atual (já consolidado). Se alguma fase terminou desde a última leitura, atualiza a notificação. */
+  async getState(): Promise<PomodoroState> {
+    const before = this.settledChanges;
+    const state = await this.ctx.uow.run((repos) => this.buildState(repos));
+    if (this.settledChanges !== before) await this.notify(state);
+    return state;
   }
 
   /** Inicia um foco para a tarefa. Continua o ciclo se a última pausa terminou há pouco. */
@@ -194,7 +218,7 @@ export class PomodoroService {
       await setTaskWorkStatus(this.ctx, repos, taskId, 'in_progress');
       return this.buildState(repos);
     });
-    if (state.session) await this.notifyStart(state.session, this.ctx.uow.repos);
+    await this.notify(state);
     return state;
   }
 
@@ -208,7 +232,7 @@ export class PomodoroService {
       }
       return this.buildState(repos);
     });
-    await this.notifyCancel();
+    await this.notify(state);
     return state;
   }
 
@@ -227,7 +251,7 @@ export class PomodoroService {
       if (latest.type === 'pomodoro_focus') await setTaskWorkStatus(this.ctx, repos, latest.taskId, 'in_progress');
       return this.buildState(repos);
     });
-    if (state.session) await this.notifyStart(state.session, this.ctx.uow.repos);
+    await this.notify(state);
     return state;
   }
 
@@ -260,8 +284,7 @@ export class PomodoroService {
       }
       return this.buildState(repos);
     });
-    if (state.session && state.status === 'running') await this.notifyStart(state.session, this.ctx.uow.repos);
-    else await this.notifyCancel();
+    await this.notify(state);
     return state;
   }
 
@@ -278,7 +301,7 @@ export class PomodoroService {
       const s = await this.buildState(repos);
       return { ...s, status: 'idle' as const, phase: null };
     });
-    await this.notifyCancel();
+    await this.notify(state);
     return state;
   }
 }

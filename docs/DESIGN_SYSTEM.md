@@ -9,6 +9,17 @@ de clima). Fonte: `src/presentation/theme/tokens.ts`.
 Superfícies usam a paleta pastel da spec; texto e ações usam tons mais profundos da mesma família.
 Todas as combinações texto/fundo usadas foram verificadas em **WCAG AA (≥ 4,5:1)**.
 
+### Tema personalizável (Configurações › Aparência)
+
+As telas usam **tokens semânticos** (`colors.background`, `colors.surface`, `colors.primary`,
+`colors.text`, `colors.tabBar`...) lidos com `useColors()` (`src/presentation/theme/theme.ts`).
+Nunca use hexadecimais soltos em componentes. Personalizáveis: fundo principal, fundo secundário,
+cards, botões principais (e o texto deles), botões secundários, destaque (fundo e texto), textos
+principal e secundário, bordas, barra de navegação, aba selecionada e abas não selecionadas.
+A paleta padrão (`DEFAULT_THEME_COLORS`, `src/domain/appearance/theme.ts`) é a identidade original.
+`checkThemeContrast` valida todos os pares usados; paletas ilegíveis não são salvas.
+Cores de estado (sucesso/aviso/informação/perigo) e prioridades são fixas.
+
 | Token | Hex | Uso |
 |---|---|---|
 | `pink` | `#F8CDE0` | rosa suave — destaques, chips selecionados |

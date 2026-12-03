@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { Alert, Pressable } from 'react-native';
 
 import { MODE_LABEL } from '@/core/config/appConfig';
 import { weekdayShort } from '@/core/dates';
@@ -10,8 +10,12 @@ import { DateTimeField } from '@/presentation/components/DateTimeField';
 import { AppText } from '@/presentation/components/ui/AppText';
 import { Badge, Button, Card, ChipGroup, Divider, MultiChipGroup, Row, Screen, SectionHeader, Stack, TextField, ToggleRow } from '@/presentation/components/ui/primitives';
 import { ErrorState, LoadingState, SuccessBanner } from '@/presentation/components/ui/states';
+import { toUserMessage } from '@/core/errors';
+import { loadSavedTheme, runAppMaintenance, useServices } from '@/presentation/AppProvider';
 import { confirm, useMutation, useQuery } from '@/presentation/hooks/data';
-import { colors, spacing } from '@/presentation/theme/tokens';
+import { useDataVersion } from '@/presentation/state/dataVersion';
+import { useColors, useThemeStore } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/tokens';
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0].map((d) => ({ value: d, label: weekdayShort(d) }));
 
@@ -23,10 +27,11 @@ const PERMISSION_LABEL = {
 } as const;
 
 function NavRow({ icon, label, onPress }: { icon: React.ComponentProps<typeof Ionicons>['name']; label: string; onPress: () => void }) {
+  const colors = useColors();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48, opacity: pressed ? 0.6 : 1 })}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48, paddingVertical: spacing.xs, opacity: pressed ? 0.6 : 1 })}>
       <Ionicons name={icon} size={20} color={colors.primary} />
-      <AppText style={{ flex: 1 }}>{label}</AppText>
+      <AppText style={{ flex: 1, flexShrink: 1 }}>{label}</AppText>
       <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
     </Pressable>
   );
@@ -115,6 +120,7 @@ function PomodoroFields({ initial, onSave }: { initial: PomodoroConfig; onSave: 
 
 /** Configurações (spec §5.1, módulo 11). */
 export default function Settings() {
+  const colors = useColors();
   const { data, error, loading, reload } = useQuery(async (s) => ({
     user: await s.profile.getProfile(),
     permission: await s.notifications.permission(),
@@ -122,21 +128,62 @@ export default function Settings() {
     pending: await s.integrations.pendingChanges(),
   }));
   const { run } = useMutation();
+  const services = useServices();
+  const bump = useDataVersion((s) => s.bump);
   const [message, setMessage] = useState<string | null>(null);
+  /**
+   * Preferências exibidas: atualizadas NA HORA ao tocar (atualização otimista) e gravadas no
+   * SQLite em seguida. O reagendamento dos avisos roda em segundo plano e nunca segura o toggle.
+   */
+  const [override, setOverride] = useState<UserPreferences | null>(null);
+  const overrideRef = useRef<UserPreferences | null>(null);
+  const requestingPermission = useRef(false);
+  // Ao voltar para a tela, mostra o que está salvo.
+  useFocusEffect(
+    useCallback(() => {
+      overrideRef.current = null;
+      setOverride(null);
+    }, []),
+  );
 
   const user = data?.user;
   if (loading && !data) return <Screen edges={[]}><LoadingState /></Screen>;
   if (error || !user) return <Screen edges={[]}><ErrorState error={error} onRetry={reload} /></Screen>;
-  const prefs = user.preferences;
+  const prefs = override ?? user.preferences;
   const n = prefs.notifications;
 
   const savePrefs = async (patch: Partial<UserPreferences>, resync = false) => {
-    const ok = await run(async (s) => {
-      const updated = await s.profile.updatePreferences(patch);
-      if (resync) await s.notifications.resyncAll(await s.tasks.listOpen());
-      return updated;
-    });
-    return ok;
+    const base = overrideRef.current ?? user.preferences;
+    const next = { ...base, ...patch };
+    overrideRef.current = next;
+    setOverride(next);
+    try {
+      await services.profile.updatePreferences(patch);
+      bump();
+      if (resync) void services.notifications.requestResync();
+      return true;
+    } catch (e) {
+      // Falhou: volta ao que está salvo e avisa.
+      overrideRef.current = null;
+      setOverride(null);
+      Alert.alert('Ops', toUserMessage(e));
+      return false;
+    }
+  };
+
+  /** Liga/desliga os lembretes. Ao ligar sem permissão, pede ao sistema (uma vez por vez). */
+  const toggleReminders = async (enabled: boolean) => {
+    const ok = await savePrefs({ notifications: { ...n, enabled } }, true);
+    if (!ok || !enabled || data.permission === 'granted' || data.permission === 'unsupported' || requestingPermission.current) return;
+    requestingPermission.current = true;
+    try {
+      const p = await services.notifications.requestPermission();
+      if (p === 'granted') void services.notifications.requestResync();
+      else flash('Sem permissão do aparelho: os lembretes ficam salvos e o app segue funcionando normalmente.');
+      reload();
+    } finally {
+      requestingPermission.current = false;
+    }
   };
 
   const flash = (m: string) => {
@@ -195,14 +242,14 @@ export default function Settings() {
             onPress={async () => {
               const result = await run(async (s) => {
                 const p = await s.notifications.requestPermission();
-                if (p === 'granted') await s.notifications.resyncAll(await s.tasks.listOpen());
+                if (p === 'granted') void s.notifications.requestResync();
                 return p;
               });
               if (result === 'denied') flash('Tudo bem! O app funciona normalmente sem notificações.');
             }}
           />
         ) : null}
-        <ToggleRow label="Ativar lembretes" value={n.enabled} onChange={(enabled) => savePrefs({ notifications: { ...n, enabled } }, true)} />
+        <ToggleRow label="Ativar lembretes" value={n.enabled} onChange={(enabled) => void toggleReminders(enabled)} />
         {n.enabled && (
           <>
             <AppText variant="caption" style={{ fontWeight: '600' }}>
@@ -228,9 +275,15 @@ export default function Settings() {
         )}
       </Card>
 
+      <SectionHeader title="Personalização" icon="color-palette-outline" />
+      <Card>
+        <NavRow icon="color-palette-outline" label="Aparência e cores" onPress={() => router.push('/settings/appearance')} />
+      </Card>
+
       <SectionHeader title="Organização" icon="pricetags-outline" />
       <Card>
         <NavRow icon="pricetags-outline" label="Categorias" onPress={() => router.push('/settings/categories')} />
+        <NavRow icon="archive-outline" label="Tarefas arquivadas" onPress={() => router.push('/task/archived')} />
         <NavRow icon="calendar-outline" label="Rotinas" onPress={() => router.push('/routine')} />
         <NavRow icon="git-network-outline" label={`Integrações · ${MODE_LABEL[data.mode]}`} onPress={() => router.push('/settings/integrations')} />
       </Card>
@@ -252,7 +305,9 @@ export default function Settings() {
               if (restored) {
                 // Avisos agendados no aparelho não fazem parte do backup: refaz tudo a partir dos dados restaurados.
                 await s.notifications.cancelAll();
-                await s.notifications.resyncAll(await s.tasks.listOpen());
+                await loadSavedTheme(s);
+                await runAppMaintenance(s);
+                void s.notifications.requestResync();
               }
               return restored;
             });
@@ -281,6 +336,7 @@ export default function Settings() {
             const ok = await run(async (s) => {
               await s.notifications.cancelAll();
               await s.data.deleteAll();
+              useThemeStore.getState().apply({});
               return true;
             });
             if (ok) router.replace('/onboarding');

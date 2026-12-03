@@ -23,7 +23,8 @@ import {
   ToggleRow,
 } from '@/presentation/components/ui/primitives';
 import { useMutation } from '@/presentation/hooks/data';
-import { colors, spacing } from '@/presentation/theme/tokens';
+import { useColors } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/tokens';
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0].map((d) => ({ value: d, label: weekdayShort(d) }));
 
@@ -39,6 +40,7 @@ const STEPS = ['Boas-vindas', 'Seu dia', 'Categorias', 'Horários fixos', 'Lembr
 
 /** Onboarding e perfil local (spec §6.1): nenhum cadastro remoto. */
 export default function Onboarding() {
+  const colors = useColors();
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [wakeTime, setWakeTime] = useState<string | null>('07:00');

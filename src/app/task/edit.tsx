@@ -13,7 +13,8 @@ import { AppText } from '@/presentation/components/ui/AppText';
 import { Button, Card, ChipGroup, Field, MultiChipGroup, Screen, Stack, TextField, ToggleRow } from '@/presentation/components/ui/primitives';
 import { ErrorState, LoadingState } from '@/presentation/components/ui/states';
 import { useMutation, useQuery } from '@/presentation/hooks/data';
-import { colors, spacing } from '@/presentation/theme/tokens';
+import { useColors } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/tokens';
 
 interface FormValues {
   title: string;
@@ -37,6 +38,7 @@ const DURATIONS = [15, 25, 30, 45, 60, 90, 120];
 
 /** Criação e edição de tarefa (spec §6.4). Validação real no domínio (zod); a tela só exibe. */
 export default function TaskEdit() {
+  const colors = useColors();
   const params = useLocalSearchParams<{ id?: string; date?: string; stepId?: string }>();
   const id = typeof params.id === 'string' ? params.id : undefined;
   const { data, error, loading, reload } = useQuery(async (s) => ({
@@ -45,6 +47,8 @@ export default function TaskEdit() {
   }), [id]);
   const { run, running } = useMutation();
   const [fieldError, setFieldError] = useState<{ field?: string; message: string } | null>(null);
+  /** Edição de uma ocorrência recorrente: também vale para as próximas (padrão), como em agendas. */
+  const [applyToFuture, setApplyToFuture] = useState(true);
 
   const { control, handleSubmit, reset, watch, setValue } = useForm<FormValues>({
     defaultValues: {
@@ -119,7 +123,7 @@ export default function TaskEdit() {
     const saved = await run(
       async (s) => {
         try {
-          if (id) return await s.tasks.update(id, input);
+          if (id) return await s.tasks.update(id, input, { applyToFuture: !!data?.task?.seriesId && applyToFuture });
           const task =
             typeof params.stepId === 'string' ? await s.goals.createTaskForStep(params.stepId, input) : await s.tasks.create(input);
           return task;
@@ -286,8 +290,15 @@ export default function TaskEdit() {
             />
             <AppText variant="caption" muted>
               {describeRecurrence({ freq: repeat, interval: Number(watch('interval')) || 1, byWeekday: watch('byWeekday'), until: watch('until') })}
-              {' · A próxima ocorrência é criada quando você concluir esta.'}
+              {' · As próximas ocorrências aparecem na agenda com antecedência.'}
             </AppText>
+            {data?.task?.recurrence?.slots?.length ? (
+              <AppText variant="caption" muted>
+                {`Horários por dia: ${describeRecurrence({ ...data.task.recurrence, until: null }).replace(/^Toda semana \(|\)$/g, '')}. ` +
+                  'O horário acima vale para esta ocorrência (e para este dia da semana, se aplicar às próximas). ' +
+                  'Mudar os dias da semana troca esses horários por um horário único.'}
+              </AppText>
+            ) : null}
           </Stack>
         )}
       </Card>
@@ -320,6 +331,14 @@ export default function TaskEdit() {
             />
           )}
         />
+        {data?.task?.seriesId ? (
+          <ToggleRow
+            label="Aplicar às próximas ocorrências"
+            description="Leva as mudanças para as próximas repetições pendentes. Concluídas e arquivadas não mudam."
+            value={applyToFuture}
+            onChange={setApplyToFuture}
+          />
+        ) : null}
       </Card>
     </Screen>
   );

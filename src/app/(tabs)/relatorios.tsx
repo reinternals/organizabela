@@ -1,26 +1,22 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { addDays, formatDuration, formatShortDate, toDateKey, weekdayOf, weekdayShort, monthName, parseDateKey } from '@/core/dates';
+import { addDays, formatDuration, formatShortDate, parseDateKey, toDateKey, weekdayOf, weekdayShort } from '@/core/dates';
 import type { ReportPeriod } from '@/domain/reports/reports';
 import { StatTile } from '@/presentation/components/StatTile';
 import { AppText } from '@/presentation/components/ui/AppText';
 import { Card, ChipGroup, IconButton, ProgressBar, Row, Screen, SectionHeader } from '@/presentation/components/ui/primitives';
 import { EmptyState, ErrorState, LoadingState } from '@/presentation/components/ui/states';
+import { periodLabel } from '@/presentation/format/period';
 import { useQuery } from '@/presentation/hooks/data';
-import { colors, radius, spacing } from '@/presentation/theme/tokens';
+import { useColors } from '@/presentation/theme/theme';
+import { radius, spacing } from '@/presentation/theme/tokens';
 
-function periodLabel(period: ReportPeriod, from: string, to: string) {
-  if (period === 'day') return formatShortDate(from);
-  if (period === 'month') {
-    const d = parseDateKey(from);
-    return `${monthName(d.getMonth())} de ${d.getFullYear()}`;
-  }
-  return `${formatShortDate(from)} – ${formatShortDate(to)}`;
-}
 
 /** Relatórios diário, semanal e mensal, calculados com dados locais (spec §6.9). */
 export default function Relatorios() {
+  const colors = useColors();
   const [period, setPeriod] = useState<ReportPeriod>('week');
   const [anchor, setAnchor] = useState(toDateKey(new Date()));
   const { data: r, error, loading, reload } = useQuery((s) => s.reports.build(period, anchor), [period, anchor]);
@@ -66,9 +62,30 @@ export default function Relatorios() {
       {r && (
         <>
           <Row style={{ flexWrap: 'wrap' }}>
-            <StatTile icon="checkmark-done-outline" label="Concluídas" value={String(r.completedCount)} tone={colors.success} iconColor={colors.successDeep} />
-            <StatTile icon="hourglass-outline" label="Pendentes" value={String(r.pendingCount)} tone={colors.warning} iconColor={colors.warningDeep} />
+            <StatTile
+              icon="checkmark-done-outline"
+              label="Concluídas"
+              value={String(r.completedCount)}
+              tone={colors.success}
+              iconColor={colors.successDeep}
+              accessibilityHint="Abre a lista de tarefas concluídas no período"
+              onPress={() => router.push(`/report/tasks?kind=completed&period=${period}&anchor=${anchor}`)}
+            />
+            <StatTile
+              icon="hourglass-outline"
+              label="Pendentes"
+              value={String(r.pendingCount)}
+              tone={colors.warning}
+              iconColor={colors.warningDeep}
+              accessibilityHint="Abre a lista de tarefas pendentes no período"
+              onPress={() => router.push(`/report/tasks?kind=pending&period=${period}&anchor=${anchor}`)}
+            />
           </Row>
+          {r.archivedCount > 0 ? (
+            <AppText variant="caption" muted>
+              {`${r.archivedCount} tarefa(s) deste período foram arquivadas (não contam como pendentes).`}
+            </AppText>
+          ) : null}
 
           <Card>
             <AppText variant="subtitle">Planejado x realizado</AppText>

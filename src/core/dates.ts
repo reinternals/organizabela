@@ -21,6 +21,28 @@ export function isTimeOfDay(value: string): boolean {
   return TIME.test(value);
 }
 
+/**
+ * Fim de uma atividade que pode passar da meia-noite. Se o fim não for depois do início
+ * (ex.: 22:30 → 00:30), ele é guardado como "24:30" (= 00:30 do dia seguinte), formato que
+ * `combine` já interpreta corretamente. Fins já estendidos ("24:30") são mantidos.
+ */
+export function extendEndTime(start: TimeOfDay, end: TimeOfDay): TimeOfDay {
+  if (end > start) return end;
+  const [h, m] = end.split(':').map(Number);
+  return `${pad((h ?? 0) + 24)}:${pad(m ?? 0)}`;
+}
+
+/** Horário de exibição (24:30 → 00:30). */
+export function displayTime(time: TimeOfDay): TimeOfDay {
+  const [h, m] = time.split(':').map(Number);
+  return `${pad((h ?? 0) % 24)}:${pad(m ?? 0)}`;
+}
+
+/** A atividade termina no dia seguinte? */
+export function endsNextDay(time: TimeOfDay): boolean {
+  return Number(time.slice(0, 2)) >= 24;
+}
+
 export function toDateKey(date: Date): DateKey {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }

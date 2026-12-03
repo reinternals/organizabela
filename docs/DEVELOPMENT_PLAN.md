@@ -38,6 +38,12 @@ Status em 2026-12-01. Evidências: `npm run check` → typecheck ok, lint 0 erro
 - [ ] Fechar o app à força com cronômetro rodando, reabrir → tempo correto, sessão continua.
 - [ ] Reiniciar o aparelho com cronômetro rodando → tempo correto.
 - [ ] Pomodoro: notificação ao fim do foco com o app em segundo plano; pausa começa sozinha.
+- [ ] Pomodoro (APK, não Expo Go): notificação fixa na barra; "Pausar" e "Retomar" com o app fechado
+      e conferir que o app abre no mesmo estado; "Encerrar" remove a notificação.
+- [ ] Barra inferior acima dos botões do Android (navegação por 3 botões e por gestos).
+- [ ] Arquivamento: deixar uma tarefa pendente, esperar o fim do dia (horário de encerramento) e
+      conferir em Rotina › Arquivadas; restaurar para hoje.
+- [ ] Aparência: trocar cores, fechar e abrir o app, restaurar a paleta original.
 - [ ] Modo avião: todas as abas funcionam; nenhuma tela de erro.
 - [ ] Assistente: com tarefas atrasadas, gerar → aceitar → agenda atualizada; editar horário para um
       ocupado → mensagem de conflito.

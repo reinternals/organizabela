@@ -5,7 +5,8 @@ import { formatDuration, formatShortDate, toDateKey, toTimeOfDay } from '@/core/
 import { OVERDUE_LABEL, overdueReason } from '@/domain/tasks/taskRules';
 import { PRIORITY_LABEL, TASK_STATUS_LABEL, type Category, type Task } from '@/domain/types';
 
-import { colors, MIN_TOUCH, priorityColor, radius, spacing } from '../theme/tokens';
+import { useColors } from '../theme/theme';
+import { MIN_TOUCH, priorityColor, radius, spacing } from '../theme/tokens';
 import { AppText } from './ui/AppText';
 import { Badge } from './ui/primitives';
 
@@ -22,6 +23,7 @@ interface Props {
 
 /** Linha de tarefa com conclusão rápida, horário, prioridade e situação. */
 export function TaskRow({ task, category, now, workedSeconds, onPress, onToggleComplete, onStart, showDate }: Props) {
+  const colors = useColors();
   const done = task.status === 'completed';
   const late = overdueReason(task, now);
   const time = task.scheduledStart ? toTimeOfDay(new Date(task.scheduledStart)) : null;
@@ -66,7 +68,7 @@ export function TaskRow({ task, category, now, workedSeconds, onPress, onToggleC
         </View>
       </Pressable>
       {onStart && !done ? (
-        <Pressable onPress={onStart} accessibilityRole="button" accessibilityLabel={`Iniciar cronômetro de ${task.title}`} hitSlop={6} style={styles.play}>
+        <Pressable onPress={onStart} accessibilityRole="button" accessibilityLabel={`Iniciar cronômetro de ${task.title}`} hitSlop={6} style={[styles.play, { backgroundColor: colors.surfaceAlt }]}>
           <Ionicons name="play" size={18} color={colors.primary} />
         </Pressable>
       ) : null}
@@ -82,7 +84,6 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: radius.pill,
-    backgroundColor: colors.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
   },

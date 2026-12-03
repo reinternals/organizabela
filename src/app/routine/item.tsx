@@ -2,14 +2,15 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { weekdayShort } from '@/core/dates';
+import { displayTime, weekdayShort } from '@/core/dates';
 import { ROUTINE_KIND_LABEL, type Category, type RoutineItem, type RoutineItemKind } from '@/domain/types';
 import { DateTimeField } from '@/presentation/components/DateTimeField';
 import { AppText } from '@/presentation/components/ui/AppText';
 import { Button, ChipGroup, Field, MultiChipGroup, Row, Screen, TextField, ToggleRow } from '@/presentation/components/ui/primitives';
 import { EmptyState, ErrorState, LoadingState } from '@/presentation/components/ui/states';
 import { confirm, useMutation, useQuery } from '@/presentation/hooks/data';
-import { colors, spacing } from '@/presentation/theme/tokens';
+import { useColors } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/tokens';
 
 const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0].map((d) => ({ value: d, label: weekdayShort(d) }));
 const KINDS: RoutineItemKind[] = ['activity', 'commitment', 'meal', 'rest', 'habit'];
@@ -30,11 +31,12 @@ export default function RoutineItemScreen() {
 }
 
 function RoutineItemForm({ item, routineId, categories }: { item: RoutineItem | null; routineId?: string; categories: Category[] }) {
+  const colors = useColors();
   const { run, running, error: saveError } = useMutation();
   const [title, setTitle] = useState(item?.title ?? '');
   const [kind, setKind] = useState<RoutineItemKind>(item?.kind ?? 'activity');
   const [startTime, setStartTime] = useState<string | null>(item?.startTime ?? '09:00');
-  const [endTime, setEndTime] = useState<string | null>(item?.endTime ?? '10:00');
+  const [endTime, setEndTime] = useState<string | null>(item ? displayTime(item.endTime) : '10:00');
   const [everyDay, setEveryDay] = useState(item ? item.weekday === null : false);
   const [weekdays, setWeekdays] = useState<number[]>(item ? (item.weekday === null ? [] : [item.weekday]) : [1, 2, 3, 4, 5]);
   const [isFixed, setIsFixed] = useState(item?.isFixed ?? false);
@@ -91,7 +93,14 @@ function RoutineItemForm({ item, routineId, categories }: { item: RoutineItem | 
           <DateTimeField label="Início" mode="time" value={startTime} onChange={setStartTime} allowClear={false} />
         </View>
         <View style={{ flex: 1 }}>
-          <DateTimeField label="Fim" mode="time" value={endTime} onChange={setEndTime} allowClear={false} />
+          <DateTimeField
+            label="Fim"
+            mode="time"
+            value={endTime}
+            onChange={setEndTime}
+            allowClear={false}
+            hint={startTime && endTime && endTime < startTime ? 'Termina no dia seguinte.' : undefined}
+          />
         </View>
       </Row>
       <ToggleRow label="Todos os dias" value={everyDay} onChange={setEveryDay} />

@@ -11,10 +11,12 @@ import { AppText } from '@/presentation/components/ui/AppText';
 import { Button, Card, IconButton, ProgressBar, Row, Screen, SectionHeader, Sparkle } from '@/presentation/components/ui/primitives';
 import { EmptyState, ErrorState, LoadingState } from '@/presentation/components/ui/states';
 import { useMutation, useNow, useQuery } from '@/presentation/hooks/data';
-import { colors, spacing } from '@/presentation/theme/tokens';
+import { useColors } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/tokens';
 
 /** Início (spec §6.2): saudação, progresso, pendências, próximos compromissos, tarefa ativa e sugestões. */
 export default function Dashboard() {
+  const colors = useColors();
   const { data, error, loading, reload } = useQuery(async (s) => {
     const dash = await s.dashboard.today();
     const categories = await s.profile.listCategories(true);
@@ -37,14 +39,16 @@ export default function Dashboard() {
 
   return (
     <Screen refreshControl={<RefreshControl refreshing={false} onRefresh={reload} tintColor={colors.primary} />}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <View style={{ flex: 1, gap: 2 }}>
+      <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <AppText variant="caption" muted>
             {formatLongDate(dash.date)}
           </AppText>
-          <Row gap={6}>
-            <AppText variant="display" accessibilityRole="header">{`${dash.greeting}, ${dash.user.name}`}</AppText>
-            <Sparkle kind="heart" size={16} />
+          <Row gap={6} style={{ alignItems: 'flex-start' }}>
+            <AppText variant="display" accessibilityRole="header" style={{ flexShrink: 1 }}>{`${dash.greeting}, ${dash.user.name}`}</AppText>
+            <View style={{ paddingTop: 10 }}>
+              <Sparkle kind="heart" size={16} />
+            </View>
           </Row>
         </View>
         <IconButton icon="settings-outline" label="Configurações" onPress={() => router.push('/settings')} />

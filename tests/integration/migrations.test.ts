@@ -16,7 +16,7 @@ async function insertUser(db: ReturnType<typeof openNodeDatabase>, id = 'u1') {
 describe('migrations', () => {
   it('aplica o esquema em um banco vazio e é idempotente', async () => {
     const db = openNodeDatabase();
-    expect(await runMigrations(db)).toEqual([1]);
+    expect(await runMigrations(db)).toEqual([1, 2, 3]);
     expect(await currentSchemaVersion(db)).toBe(LATEST_SCHEMA_VERSION);
     expect(await runMigrations(db)).toEqual([]);
 

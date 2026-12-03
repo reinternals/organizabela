@@ -5,7 +5,8 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { combine, formatLongDate, parseDateKey, toDateKey, toTimeOfDay } from '@/core/dates';
 
-import { colors, MIN_TOUCH, radius, spacing } from '../theme/tokens';
+import { useColors } from '../theme/theme';
+import { MIN_TOUCH, radius, spacing } from '../theme/tokens';
 import { AppText } from './ui/AppText';
 import { Button, Field } from './ui/primitives';
 
@@ -24,6 +25,7 @@ interface Props {
 
 /** Campo de data ou horário com o seletor nativo do sistema. */
 export function DateTimeField({ label, mode, value, onChange, placeholder, allowClear = true, error, hint, minimumDate }: Props) {
+  const colors = useColors();
   const [open, setOpen] = useState(false);
   const current = value
     ? mode === 'date'
@@ -45,7 +47,12 @@ export function DateTimeField({ label, mode, value, onChange, placeholder, allow
           accessibilityRole="button"
           accessibilityLabel={`${label}: ${display}`}
           accessibilityHint="Abre o seletor"
-          style={({ pressed }) => [styles.field, error ? { borderColor: colors.danger } : null, pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [
+            styles.field,
+            { borderColor: colors.border, backgroundColor: colors.surface },
+            error ? { borderColor: colors.danger } : null,
+            pressed && { opacity: 0.7 },
+          ]}
         >
           <Ionicons name={mode === 'date' ? 'calendar-outline' : 'time-outline'} size={18} color={colors.primary} />
           <AppText muted={!value} style={{ flex: 1 }}>
@@ -83,9 +90,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: MIN_TOUCH,
     borderWidth: 1.5,
-    borderColor: colors.border,
     borderRadius: radius.md,
-    backgroundColor: colors.surface,
     paddingHorizontal: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,8 +1,10 @@
 import type { SqlDatabase } from '../SqlDatabase';
 import { migration001 } from './001_initial';
+import { migration002 } from './002_archive_series';
+import { migration003 } from './003_occurrence_slot';
 import type { Migration } from './types';
 
-export const MIGRATIONS: Migration[] = [migration001];
+export const MIGRATIONS: Migration[] = [migration001, migration002, migration003];
 
 export const LATEST_SCHEMA_VERSION = Math.max(...MIGRATIONS.map((m) => m.version));
 

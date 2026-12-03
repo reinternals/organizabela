@@ -3,26 +3,30 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import { formatLongDate } from '@/core/dates';
-import { GOAL_STATUS_LABEL, TASK_STATUS_LABEL, type GoalStatus } from '@/domain/types';
+import { formatLongDate, formatShortDate } from '@/core/dates';
+import { formatOccurrence } from '@/domain/tasks/recurrence';
+import { situationLabel } from '@/domain/tasks/taskRules';
+import { GOAL_STATUS_LABEL, type GoalStatus } from '@/domain/types';
+import { LinkTaskPicker, TaskTitleWithOccurrence } from '@/presentation/components/LinkTaskPicker';
 import { AppText } from '@/presentation/components/ui/AppText';
-import { Badge, Button, Card, Chip, IconButton, ProgressBar, Row, Screen, SectionHeader, TextField } from '@/presentation/components/ui/primitives';
+import { Badge, Button, Card, IconButton, ProgressBar, Row, Screen, SectionHeader, TextField } from '@/presentation/components/ui/primitives';
 import { EmptyState, ErrorState, LoadingState } from '@/presentation/components/ui/states';
 import { confirm, useMutation, useQuery } from '@/presentation/hooks/data';
-import { colors, spacing } from '@/presentation/theme/tokens';
+import { useColors } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/tokens';
 
 /** Detalhes do objetivo: etapas, tarefas vinculadas e progresso real. */
 export default function GoalDetails() {
+  const colors = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data, error, loading, reload } = useQuery(async (s) => ({ details: await s.goals.get(id), open: await s.tasks.listOpen() }), [id]);
+  const { data, error, loading, reload } = useQuery(async (s) => ({ details: await s.goals.get(id) }), [id]);
   const { run, running } = useMutation();
   const [newStep, setNewStep] = useState('');
   const [linkingStep, setLinkingStep] = useState<string | null>(null);
 
   if (loading && !data) return <Screen edges={[]}><LoadingState /></Screen>;
   if (error || !data) return <Screen edges={[]}><ErrorState error={error} onRetry={reload} /></Screen>;
-  const { goal, category, progress, steps, lastActivityAt } = data.details;
-  const linkedIds = new Set(steps.flatMap((s) => s.tasks.map((t) => t.id)));
+  const { goal, category, progress, steps, lastActivityAt, occurrences } = data.details;
 
   const setStatus = (status: GoalStatus) => run((s) => s.goals.setStatus(goal.id, status));
   const remove = async () => {
@@ -83,31 +87,31 @@ export default function GoalDetails() {
               if (await confirm('Excluir etapa?', 'As tarefas vinculadas não serão apagadas.', 'Excluir', true)) run((s) => s.goals.deleteStep(step.id));
             }} />
           </Row>
-          {step.tasks.map((t) => (
-            <Row key={t.id}>
-              <Pressable onPress={() => router.push(`/task/${t.id}`)} accessibilityRole="button" style={{ flex: 1 }}>
-                <AppText variant="caption" style={t.status === 'completed' ? { textDecorationLine: 'line-through' } : undefined}>
-                  {`• ${t.title} (${TASK_STATUS_LABEL[t.status].toLowerCase()})`}
-                </AppText>
-              </Pressable>
-              <IconButton icon="unlink-outline" label={`Desvincular ${t.title}`} size={16} color={colors.textMuted} onPress={() => run((s) => s.goals.unlinkTask(step.id, t.id))} />
-            </Row>
-          ))}
+          {step.tasks.map((t) => {
+            const occ = formatOccurrence(occurrences[t.id] ?? null);
+            return (
+              <Row key={t.id} style={{ alignItems: 'flex-start' }}>
+                <Pressable
+                  onPress={() => router.push(`/task/${t.id}`)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${t.title}${occ ? `, ocorrência ${occ}` : ''}, ${situationLabel(t)}`}
+                  style={{ flex: 1, minWidth: 0, gap: 2, paddingVertical: spacing.xs }}
+                >
+                  <TaskTitleWithOccurrence title={t.title} occurrence={occ} done={t.status === 'completed'} variant="caption" />
+                  <AppText variant="caption" muted numberOfLines={1}>
+                    {`${t.plannedDate ? `${formatShortDate(t.plannedDate)} · ` : ''}${situationLabel(t).toLowerCase()}`}
+                  </AppText>
+                </Pressable>
+                <IconButton icon="unlink-outline" label={`Desvincular ${t.title}`} size={16} color={colors.textMuted} onPress={() => run((s) => s.goals.unlinkTask(step.id, t.id))} />
+              </Row>
+            );
+          })}
           <Row style={{ flexWrap: 'wrap' }}>
             <Button label="Nova tarefa" icon="add" variant="ghost" small onPress={() => router.push(`/task/edit?stepId=${step.id}`)} />
             <Button label={linkingStep === step.id ? 'Fechar' : 'Vincular existente'} icon="link-outline" variant="ghost" small onPress={() => setLinkingStep(linkingStep === step.id ? null : step.id)} />
           </Row>
           {linkingStep === step.id && (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-              {data.open.filter((t) => !linkedIds.has(t.id)).length === 0 ? (
-                <AppText variant="caption" muted>Nenhuma tarefa aberta para vincular.</AppText>
-              ) : (
-                data.open
-                  .filter((t) => !linkedIds.has(t.id))
-                  .slice(0, 20)
-                  .map((t) => <Chip key={t.id} label={t.title} icon="add" onPress={() => run((s) => s.goals.linkTask(step.id, t.id))} />)
-              )}
-            </View>
+            <LinkTaskPicker goalId={goal.id} onLink={(taskId) => run((s) => s.goals.linkTask(step.id, taskId))} />
           )}
         </Card>
       ))}

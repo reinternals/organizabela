@@ -11,10 +11,12 @@ import { Button, Card, ChipGroup, ProgressBar, Row, Screen, SectionHeader, Spark
 import { EmptyState, ErrorState, LoadingState } from '@/presentation/components/ui/states';
 import { useMutation, useNow, useQuery } from '@/presentation/hooks/data';
 import { useDataVersion } from '@/presentation/state/dataVersion';
-import { colors, spacing, typography } from '@/presentation/theme/tokens';
+import { useColors } from '@/presentation/theme/theme';
+import { spacing, typography } from '@/presentation/theme/tokens';
 
 /** Foco: cronômetro individual por tarefa e Pomodoro (spec §6.5 e §6.6). */
 export default function Foco() {
+  const colors = useColors();
   const [chosenMode, setMode] = useState<'timer' | 'pomodoro' | null>(null);
   const { data, error, loading, reload } = useQuery(async (s) => {
     const [active, pomodoro, open] = await Promise.all([s.timer.getActive(), s.pomodoro.getState(), s.tasks.listOpen()]);

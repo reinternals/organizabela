@@ -7,7 +7,7 @@ import { AppText } from '@/presentation/components/ui/AppText';
 import { Button, Card, ChipGroup, Row, Screen, TextField } from '@/presentation/components/ui/primitives';
 import { ErrorState, LoadingState, SuccessBanner } from '@/presentation/components/ui/states';
 import { useMutation, useQuery } from '@/presentation/hooks/data';
-import { colors } from '@/presentation/theme/tokens';
+import { useColors } from '@/presentation/theme/theme';
 
 const MOODS = [
   { value: 1, label: '😣' },
@@ -19,6 +19,7 @@ const MOODS = [
 
 /** Revisão diária: conquistas do dia, humor e anotações (tabela daily_reviews). */
 export default function Review() {
+  const colors = useColors();
   const [date] = useState(() => toDateKey(new Date()));
   const { data, error, loading, reload } = useQuery(async (s) => ({
     review: await s.reviews.get(date),

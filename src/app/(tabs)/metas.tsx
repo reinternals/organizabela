@@ -7,10 +7,11 @@ import { AppText } from '@/presentation/components/ui/AppText';
 import { Badge, Card, ChipGroup, IconButton, ProgressBar, Row, Screen } from '@/presentation/components/ui/primitives';
 import { EmptyState, ErrorState, LoadingState } from '@/presentation/components/ui/states';
 import { useQuery } from '@/presentation/hooks/data';
-import { colors } from '@/presentation/theme/tokens';
+import { useColors } from '@/presentation/theme/theme';
 
 /** Objetivos e desenvolvimento pessoal (spec §6.8). */
 export default function Metas() {
+  const colors = useColors();
   const [filter, setFilter] = useState<'active' | 'all'>('active');
   const { data, error, loading, reload } = useQuery((s) => s.goals.list());
 

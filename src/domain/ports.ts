@@ -17,6 +17,7 @@ import type {
   SuggestionStatus,
   Task,
   TaskHistoryEntry,
+  TaskSeries,
   TaskStatus,
   TimeSegment,
   TimeSession,
@@ -58,6 +59,12 @@ export interface TaskQuery {
   seriesId?: string;
   /** Texto livre no título. */
   search?: string;
+  /** Arquivadas: excluídas por padrão. */
+  archived?: 'exclude' | 'only' | 'include';
+  /** Dia original da ocorrência dentro do intervalo (inclusive). */
+  occurrenceFrom?: DateKey;
+  occurrenceTo?: DateKey;
+  orderBy?: 'planned' | 'archived_desc';
 }
 
 export interface TaskRepository {
@@ -66,9 +73,19 @@ export interface TaskRepository {
   find(query: TaskQuery): Promise<Task[]>;
   /** Concluídas com completed_at em [from, to). */
   findCompletedBetween(userId: string, from: Iso, to: Iso): Promise<Task[]>;
+  /** Ocorrência mais recente (dia original) de cada série da usuária, inclusive arquivadas/concluídas. */
+  findSeriesHeads(userId: string): Promise<Task[]>;
+  /** Abertas, não arquivadas, com dia planejado até `date` (inclusive): candidatas ao arquivamento. */
+  findExpiredCandidates(userId: string, date: DateKey): Promise<Task[]>;
   insert(task: Task): Promise<void>;
   update(task: Task): Promise<void>;
   delete(id: string): Promise<void>;
+}
+
+export interface TaskSeriesRepository {
+  get(id: string): Promise<TaskSeries | null>;
+  getByIds(ids: string[]): Promise<TaskSeries[]>;
+  upsert(series: TaskSeries): Promise<void>;
 }
 
 export interface TaskHistoryRepository {
@@ -179,6 +196,7 @@ export interface Repositories {
   categories: CategoryRepository;
   tasks: TaskRepository;
   taskHistory: TaskHistoryRepository;
+  series: TaskSeriesRepository;
   sessions: TimeSessionRepository;
   routines: RoutineRepository;
   goals: GoalRepository;

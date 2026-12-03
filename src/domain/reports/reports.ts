@@ -10,8 +10,10 @@ export interface ReportInput {
   from: DateKey;
   to: DateKey;
   now: Date;
-  /** Tarefas com dia planejado no período (qualquer status). */
+  /** Tarefas com dia planejado no período (qualquer status). Arquivadas são ignoradas aqui. */
   plannedTasks: Task[];
+  /** Arquivadas com dia planejado no período (não contam como pendentes nem concluídas). */
+  archivedCount?: number;
   /** Tarefas concluídas no período (completed_at dentro do período). */
   completedTasks: Task[];
   /** Segmentos de trabalho que intersectam o período. */
@@ -40,6 +42,11 @@ export interface Report {
   completedCount: number;
   pendingCount: number;
   cancelledCount: number;
+  archivedCount: number;
+  /** Exatamente as tarefas contadas em `completedCount` (ordem de conclusão). */
+  completedTasks: Task[];
+  /** Exatamente as tarefas contadas em `pendingCount` (ordem do dia planejado). */
+  pendingTasks: Task[];
   /** Soma das estimativas das tarefas planejadas no período (minutos). */
   plannedMinutes: number;
   /** Tempo efetivo registrado no período (segundos). */
@@ -59,8 +66,10 @@ export function buildReport(input: ReportInput): Report {
   const days = rangeOfDays(from, to);
   const catById = new Map(input.categories.map((c) => [c.id, c]));
 
-  const planned = input.plannedTasks.filter((t) => t.status !== 'cancelled');
+  const active = input.plannedTasks.filter((t) => !t.archivedAt);
+  const planned = active.filter((t) => t.status !== 'cancelled');
   const pending = planned.filter((t) => t.status !== 'completed');
+  const completedTasks = dedupe(input.completedTasks.filter((t) => t.status === 'completed'));
   const plannedMinutes = planned.reduce((sum, t) => sum + (t.estimatedMinutes ?? 0), 0);
 
   const byDay: DayStat[] = days.map((date) => ({ date, workedSeconds: 0, completed: 0, plannedMinutes: 0 }));
@@ -107,9 +116,12 @@ export function buildReport(input: ReportInput): Report {
   return {
     from,
     to,
-    completedCount: input.completedTasks.length,
+    completedCount: completedTasks.length,
     pendingCount: pending.length,
-    cancelledCount: input.plannedTasks.length - planned.length,
+    cancelledCount: active.length - planned.length,
+    archivedCount: (input.archivedCount ?? 0) + (input.plannedTasks.length - active.length),
+    completedTasks,
+    pendingTasks: pending,
     plannedMinutes,
     workedSeconds: worked,
     byCategory,
@@ -121,6 +133,11 @@ export function buildReport(input: ReportInput): Report {
     },
     goals: input.goals,
   };
+}
+
+function dedupe(tasks: Task[]): Task[] {
+  const seen = new Set<string>();
+  return tasks.filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true)));
 }
 
 /** Limites [from, to] do período que contém `date`. */

@@ -4,7 +4,8 @@ import { View } from 'react-native';
 import { formatShortDate, toTimeOfDay } from '@/core/dates';
 import type { ProposedChange, Suggestion, Task } from '@/domain/types';
 
-import { colors, spacing } from '../theme/tokens';
+import { useColors } from '../theme/theme';
+import { spacing } from '../theme/tokens';
 import { AppText } from './ui/AppText';
 import { Badge, Button, Card, Row } from './ui/primitives';
 
@@ -35,6 +36,7 @@ interface Props {
 
 /** Sugestão com título, explicação, motivo, atividades afetadas, horários e impacto (spec §6.7). */
 export function SuggestionCard({ suggestion: s, tasks, compact, busy, onAccept, onReject, onSnooze, onEdit, onOpen }: Props) {
+  const colors = useColors();
   return (
     <Card tone="lavender" onPress={compact ? onOpen : undefined} accessibilityLabel={`Sugestão: ${s.title}`}>
       <Row>

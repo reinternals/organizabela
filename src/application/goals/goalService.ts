@@ -4,6 +4,8 @@ import { isDateKey } from '@/core/dates';
 import { notFound, validationError } from '@/core/errors';
 import { computeGoalProgress, type GoalProgress } from '@/domain/goals/goalProgress';
 import type { Repositories } from '@/domain/ports';
+import type { OccurrencePosition } from '@/domain/tasks/recurrence';
+import { matchesSearch } from '@/domain/tasks/search';
 import type { TaskInput } from '@/domain/tasks/taskRules';
 import { PRIORITIES, type Category, type Goal, type GoalStatus, type GoalStep, type Task } from '@/domain/types';
 
@@ -42,6 +44,13 @@ export interface GoalSummary {
 
 export interface GoalDetails extends GoalSummary {
   steps: (GoalStep & { tasks: Task[] })[];
+  /** Posição "k/N" das tarefas recorrentes vinculadas (por id da tarefa). */
+  occurrences: Record<string, OccurrencePosition>;
+}
+
+export interface LinkCandidate {
+  task: Task;
+  occurrence: OccurrencePosition | null;
 }
 
 function parse<T extends z.ZodTypeAny>(schema: T, input: unknown): z.output<T> {
@@ -79,12 +88,14 @@ export class GoalService {
       for (const s of sessions) candidates.push(s.endedAt ?? s.updatedAt);
     }
     const lastActivityAt = candidates.length ? candidates.sort().at(-1)! : null;
+    const occurrences = Object.fromEntries(await this.tasks.occurrencePositions(linkedTasks));
 
     return {
       goal,
       category,
       progress,
       lastActivityAt,
+      occurrences,
       steps: steps.map((s) => ({
         ...s,
         tasks: links.filter((l) => l.goalStepId === s.id).map((l) => byId.get(l.taskId)).filter((t): t is Task => !!t),
@@ -99,7 +110,7 @@ export class GoalService {
     const goals = await repos.goals.listByUser(user.id);
     const out: GoalSummary[] = [];
     for (const g of goals) {
-      const { steps: _steps, ...summary } = await this.summarize(repos, g);
+      const { steps: _steps, occurrences: _occ, ...summary } = await this.summarize(repos, g);
       out.push(summary);
     }
     return out;
@@ -263,13 +274,43 @@ export class GoalService {
     });
   }
 
+  /** Vincula sem duplicar: a mesma tarefa não entra duas vezes no mesmo objetivo. */
   linkTask(stepId: string, taskId: string): Promise<void> {
     return this.ctx.uow.run(async (repos) => {
       const step = await repos.goals.getStep(stepId);
       if (!step) throw notFound('Etapa', stepId);
       if (!(await repos.tasks.getById(taskId))) throw notFound('Tarefa', taskId);
+      const links = await repos.goals.listLinks(step.goalId);
+      if (links.some((l) => l.taskId === taskId)) return;
       await repos.goals.linkTask({ goalStepId: stepId, taskId }, nowIso(this.ctx));
     });
+  }
+
+  /**
+   * Tarefas que podem ser vinculadas a uma etapa: TODAS as tarefas da usuária que não estão
+   * canceladas nem arquivadas e ainda não estão vinculadas a este objetivo (evita duplicar
+   * o progresso). Sem limite de quantidade, de qualquer data ou categoria.
+   * A busca ignora maiúsculas/minúsculas e acentos.
+   */
+  async listLinkCandidates(goalId: string, query = ''): Promise<LinkCandidate[]> {
+    const repos = this.ctx.uow.repos;
+    const user = await repos.users.getCurrent();
+    if (!user) return [];
+    const linked = new Set((await repos.goals.listLinks(goalId)).map((l) => l.taskId));
+    const all = await repos.tasks.find({ userId: user.id });
+    const eligible = all.filter((t) => t.status !== 'cancelled' && !linked.has(t.id) && matchesSearch(t.title, query));
+    // Abertas primeiro (pela data), depois as concluídas.
+    eligible.sort((a, b) => {
+      const ca = a.status === 'completed' ? 1 : 0;
+      const cb = b.status === 'completed' ? 1 : 0;
+      if (ca !== cb) return ca - cb;
+      const da = a.plannedDate ?? '';
+      const db = b.plannedDate ?? '';
+      if (da !== db) return da < db ? -1 : 1;
+      return a.title.localeCompare(b.title, 'pt-BR');
+    });
+    const positions = await this.tasks.occurrencePositions(eligible);
+    return eligible.map((task) => ({ task, occurrence: positions.get(task.id) ?? null }));
   }
 
   unlinkTask(stepId: string, taskId: string): Promise<void> {

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { isTimeOfDay } from '@/core/dates';
 
+import { isHexColor, THEME_COLOR_KEYS } from '../appearance/theme';
 import { DEFAULT_POMODORO, pomodoroConfigSchema } from '../timer/pomodoro';
 import type { UserPreferences } from '../types';
 
@@ -19,6 +20,7 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
     weeklyReview: { enabled: true, weekday: 0, time: '18:00' },
   },
   showAssistantOnDashboard: true,
+  appearance: { colors: {} },
 };
 
 const time = z.string().refine(isTimeOfDay, 'Horário inválido (use HH:mm).');
@@ -37,6 +39,12 @@ export const preferencesSchema = z.object({
     weeklyReview: z.object({ enabled: z.boolean(), weekday: z.number().int().min(0).max(6), time }),
   }),
   showAssistantOnDashboard: z.boolean(),
+  appearance: z.object({
+    colors: z.partialRecord(
+      z.enum(THEME_COLOR_KEYS as [string, ...string[]]),
+      z.string().refine(isHexColor, 'Cor inválida (use #RRGGBB).'),
+    ),
+  }),
 });
 
 /** Mescla preferências salvas com os padrões (tolerante a versões antigas/corrompidas). */
@@ -51,6 +59,14 @@ export function normalizePreferences(raw: unknown): UserPreferences {
       ...(r.notifications ?? {}),
       dailyReview: { ...DEFAULT_PREFERENCES.notifications.dailyReview, ...(r.notifications?.dailyReview ?? {}) },
       weeklyReview: { ...DEFAULT_PREFERENCES.notifications.weeklyReview, ...(r.notifications?.weeklyReview ?? {}) },
+    },
+    // Cores inválidas são descartadas individualmente (nunca derrubam as demais preferências).
+    appearance: {
+      colors: Object.fromEntries(
+        Object.entries(r.appearance?.colors ?? {}).filter(
+          ([k, v]) => (THEME_COLOR_KEYS as string[]).includes(k) && typeof v === 'string' && isHexColor(v),
+        ),
+      ),
     },
   };
   const parsed = preferencesSchema.safeParse(merged);

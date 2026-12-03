@@ -1,23 +1,16 @@
-import * as Crypto from 'expo-crypto';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AppState, Platform, View } from 'react-native';
+import { AppState, View } from 'react-native';
 
-import { createServices, type Services } from '@/bootstrap/services';
-import { selectProviders } from '@/bootstrap/providerFactory';
-import { systemClock } from '@/core/clock';
-import { loadConfig } from '@/core/config/appConfig';
-import { readExpoPublicEnv } from '@/core/config/env';
+import { getAppServices } from '@/bootstrap/appServices';
+import type { Services } from '@/bootstrap/services';
 import { consoleLogger } from '@/core/logger';
-import { openExpoDatabase } from '@/infrastructure/database/expoSqliteDriver';
-import { runMigrations } from '@/infrastructure/database/migrations';
-import type { FileTransferProvider, NotificationProvider } from '@/domain/providers';
-import { NoopNotificationProvider } from '@/infrastructure/notifications/noopNotificationProvider';
 
 import { AppText } from './components/ui/AppText';
 import { Button, Sparkle } from './components/ui/primitives';
 import { LoadingState } from './components/ui/states';
 import { useDataVersion } from './state/dataVersion';
-import { colors, spacing } from './theme/tokens';
+import { useColors, useThemeStore } from './theme/theme';
+import { spacing } from './theme/tokens';
 
 const ServicesContext = createContext<Services | null>(null);
 
@@ -32,48 +25,31 @@ export function useServices(): Services {
   return services;
 }
 
-function createNotificationProvider(): NotificationProvider {
-  if (Platform.OS === 'web') return new NoopNotificationProvider();
+/** A virada do dia é verificada a cada minuto (o arquivamento depende do fim do dia da usuária). */
+const MAINTENANCE_CHECK_MS = 60_000;
+
+/**
+ * Manutenção das regras de tarefas: arquiva o que venceu, gera as próximas ocorrências
+ * e completa a janela de lembretes. Roda ao abrir, ao voltar ao app e periodicamente.
+ */
+export async function runAppMaintenance(services: Services): Promise<boolean> {
   try {
-    // Carregado sob demanda: se o módulo nativo faltar, o app segue sem notificações.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { ExpoNotificationProvider } = require('@/infrastructure/notifications/expoNotificationProvider');
-    return new ExpoNotificationProvider();
+    const result = await services.tasks.runMaintenance();
+    await services.notifications.topUp();
+    return result.archived > 0 || result.created > 0;
   } catch (error) {
-    consoleLogger.warn('Notificações locais indisponíveis', { error: String(error) });
-    return new NoopNotificationProvider();
+    consoleLogger.warn('Falha na manutenção diária', { error: String(error) });
+    return false;
   }
 }
 
-async function bootstrap(): Promise<Services> {
-  const config = loadConfig(readExpoPublicEnv());
-  for (const warning of config.warnings) consoleLogger.warn(warning);
-  const db = await openExpoDatabase();
-  await runMigrations(db);
-  const providers = selectProviders(config);
-  return createServices({
-    db,
-    config,
-    clock: systemClock,
-    ids: () => Crypto.randomUUID(),
-    logger: consoleLogger,
-    notificationProvider: createNotificationProvider(),
-    externalAI: providers.externalAI,
-    messaging: providers.messaging,
-    sync: providers.sync,
-    files: createFileTransferProvider(),
-  });
-}
-
-function createFileTransferProvider(): FileTransferProvider | null {
-  if (Platform.OS === 'web') return null;
+/** Aplica as cores salvas nas preferências (tema ativo). */
+export async function loadSavedTheme(services: Services) {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { ExpoFileTransferProvider } = require('@/infrastructure/files/expoFileTransferProvider');
-    return new ExpoFileTransferProvider();
+    const user = await services.profile.getProfile();
+    useThemeStore.getState().apply(user?.preferences.appearance.colors ?? {});
   } catch (error) {
-    consoleLogger.warn('Exportação de arquivos indisponível', { error: String(error) });
-    return null;
+    consoleLogger.warn('Não foi possível carregar a aparência salva', { error: String(error) });
   }
 }
 
@@ -82,6 +58,7 @@ function createFileTransferProvider(): FileTransferProvider | null {
  * Nenhuma credencial ou rede é necessária (spec §3).
  */
 export function AppProvider({ children }: { children: ReactNode }) {
+  const colors = useColors();
   const [state, setState] = useState<{ status: 'loading' } | { status: 'ready'; services: Services } | { status: 'error'; error: unknown }>({
     status: 'loading',
   });
@@ -91,11 +68,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true;
-    bootstrap()
-      .then((services) => {
+    getAppServices()
+      .then(async (services) => {
+        await loadSavedTheme(services);
         if (!alive) return;
         setState({ status: 'ready', services });
         services.notifications.syncReviews().catch(() => undefined);
+        if (await runAppMaintenance(services)) bump();
+        // Pomodoro iniciado antes de o app ser fechado: a notificação volta a refletir o estado salvo.
+        services.pomodoro.refreshNotification().catch(() => undefined);
       })
       .catch((error) => {
         consoleLogger.error('Falha ao iniciar o banco local', error);
@@ -104,16 +85,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
     };
-  }, [attempt]);
+  }, [attempt, bump]);
+
+  const services = state.status === 'ready' ? state.services : null;
 
   // Ao voltar para o primeiro plano, recalcula tudo a partir dos timestamps salvos.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
-      if (appState.current?.match(/inactive|background/) && next === 'active') bump();
+      if (appState.current?.match(/inactive|background/) && next === 'active') {
+        bump();
+        if (services) void runAppMaintenance(services).then((changed) => changed && bump());
+      }
       appState.current = next;
     });
     return () => sub.remove();
-  }, [bump]);
+  }, [bump, services]);
+
+  // Virada do dia com o app aberto (ex.: 01:30 para quem encerra o dia de madrugada).
+  useEffect(() => {
+    if (!services) return;
+    const id = setInterval(() => {
+      void runAppMaintenance(services).then((changed) => changed && bump());
+    }, MAINTENANCE_CHECK_MS);
+    return () => clearInterval(id);
+  }, [services, bump]);
+
+  // Botões da notificação do Pomodoro tocados com o app aberto.
+  useEffect(() => {
+    if (!services?.notificationProvider.onTimerAction) return;
+    return services.notificationProvider.onTimerAction((action) => {
+      services.pomodoro
+        .handleNotificationAction(action)
+        .catch((error) => consoleLogger.warn('Falha ao executar ação do Pomodoro', { error: String(error) }))
+        .finally(bump);
+    });
+  }, [services, bump]);
 
   const retry = useCallback(() => {
     setState({ status: 'loading' });

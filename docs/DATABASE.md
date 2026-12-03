@@ -17,11 +17,11 @@ SQLite local é o banco principal (spec §8). Esquema em
 
 Cada conexão roda `PRAGMA foreign_keys = ON` e `PRAGMA journal_mode = WAL`.
 
-## Tabelas (14 da spec + 3 de suporte)
+## Tabelas (14 da spec + 4 de suporte)
 
 `users`, `categories`, `routines`, `routine_items`, `tasks`, `time_sessions`, `task_history`, `goals`,
 `goal_steps`, `goal_step_tasks`, `notifications`, `integrations`, `ai_suggestions`, `daily_reviews`
-+ `time_session_segments`, `sync_outbox`, `schema_migrations`.
++ `time_session_segments`, `task_series`, `sync_outbox`, `schema_migrations`.
 
 ### Extensões em relação à spec (e por quê)
 
@@ -30,6 +30,9 @@ Cada conexão roda `PRAGMA foreign_keys = ON` e `PRAGMA journal_mode = WAL`.
 | `users` | `onboarding_completed`, `updated_at` | controlar o fluxo inicial; auditoria |
 | `tasks` | `planned_date` | a spec pede "data planejada" independente de horário |
 | `tasks` | `series_id`, `is_habit` | agrupar ocorrências recorrentes; relatório de hábitos |
+| `tasks` | `archived_at` (v2) | arquivamento automático quando o dia termina sem conclusão (status preservado) |
+| `tasks` | `occurrence_date`, `occurrence_index` (v2) | dia original e posição da ocorrência na série ("k/N"), estáveis ao reagendar |
+| `task_series` | nova (v2) | âncora da regra e "gerado até" de cada série: gera sem duplicar e sem recriar excluídas |
 | `routine_items` | `title`, `kind`, `category_id`, `created_at`, `updated_at` | itens como "Almoço" não são tarefas; `task_id` continua opcional |
 | `time_sessions` | `user_id`, `status`, `planned_seconds`, `pomodoro_cycle`, `created_at`, `updated_at` | regra de sessão única por usuária; Pomodoro persistido |
 | `time_session_segments` | nova | trechos contínuos: tempo exato e relatórios por dia sem contar pausas |
@@ -56,6 +59,9 @@ Cada conexão roda `PRAGMA foreign_keys = ON` e `PRAGMA journal_mode = WAL`.
   (falhou → nada fica pela metade). Versões duplicadas são rejeitadas.
 - Nunca altere uma migration publicada: crie `002_...ts` e registre em `migrations/index.ts`.
 - Backups guardam `schemaVersion`; restaurar backup de versão mais nova é recusado.
+- **002_archive_series** (v2): só `ALTER TABLE ... ADD COLUMN`, nova tabela e índices; preenche
+  `occurrence_date`/`occurrence_index` e cria `task_series` para as séries existentes
+  (`repairSeriesData`). A mesma reparação roda ao restaurar backups da v1.
 
 ## Histórico preservado
 

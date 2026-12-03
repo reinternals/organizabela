@@ -2,15 +2,16 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 
 import { formatClock, formatDuration, formatLongDate, formatShortDate, toDateKey, toTimeOfDay } from '@/core/dates';
-import { describeRecurrence } from '@/domain/tasks/recurrence';
-import { OVERDUE_LABEL, isOpen } from '@/domain/tasks/taskRules';
+import { describeRecurrence, formatOccurrence } from '@/domain/tasks/recurrence';
+import { OVERDUE_LABEL, isOpen, situationLabel } from '@/domain/tasks/taskRules';
 import { sessionElapsedSeconds } from '@/domain/timer/timeMath';
 import { PRIORITY_LABEL, TASK_STATUS_LABEL, type TaskHistoryEntry } from '@/domain/types';
 import { AppText } from '@/presentation/components/ui/AppText';
 import { Badge, Button, Card, ProgressBar, Row, Screen, SectionHeader } from '@/presentation/components/ui/primitives';
 import { ErrorState, LoadingState } from '@/presentation/components/ui/states';
 import { confirm, useMutation, useNow, useQuery } from '@/presentation/hooks/data';
-import { colors, priorityColor, spacing } from '@/presentation/theme/tokens';
+import { useColors } from '@/presentation/theme/theme';
+import { priorityColor, spacing } from '@/presentation/theme/tokens';
 
 const HISTORY_LABEL: Record<TaskHistoryEntry['eventType'], string> = {
   created: 'Criada',
@@ -33,6 +34,8 @@ function describeHistory(h: TaskHistoryEntry): string | null {
       const time = to.start ? ` ${toTimeOfDay(new Date(to.start))}` : '';
       return to.estimatedMinutes && h.eventType === 'suggestion_applied' && !to.start ? `${to.estimatedMinutes} min` : `${date}${time}`;
     }
+    if (h.eventType === 'status_changed' && h.newValue === 'archived') return 'Arquivada (dia terminou sem conclusão)';
+    if (h.eventType === 'status_changed' && h.oldValue === 'archived') return 'Restaurada do arquivo';
     if (h.eventType === 'status_changed' && h.newValue) return TASK_STATUS_LABEL[h.newValue as keyof typeof TASK_STATUS_LABEL] ?? null;
   } catch {
     return null;
@@ -42,6 +45,7 @@ function describeHistory(h: TaskHistoryEntry): string | null {
 
 /** Detalhes da tarefa: cronômetro, tempos planejado/acumulado/restante, sessões e histórico. */
 export default function TaskDetails() {
+  const colors = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, error, loading, reload } = useQuery(
     async (s) => {
@@ -57,7 +61,9 @@ export default function TaskDetails() {
 
   if (loading && !data) return <Screen edges={[]}><LoadingState /></Screen>;
   if (error || !data) return <Screen edges={[]}><ErrorState error={error} onRetry={reload} /></Screen>;
-  const { task, category, history, overdue, stats, sessions } = data;
+  const { task, category, history, overdue, stats, sessions, occurrence } = data;
+  const occ = formatOccurrence(occurrence);
+  const archived = !!task.archivedAt;
 
   const current = open ? sessionElapsedSeconds(open, now) : 0;
   const drift = open ? current - open.elapsedSeconds : 0;
@@ -80,7 +86,8 @@ export default function TaskDetails() {
       <View style={{ gap: spacing.sm }}>
         <AppText variant="title">{task.title}</AppText>
         <Row style={{ flexWrap: 'wrap' }} gap={6}>
-          <Badge label={TASK_STATUS_LABEL[task.status]} bg={task.status === 'completed' ? colors.success : colors.surfaceAlt} fg={task.status === 'completed' ? colors.successDeep : colors.text} />
+          <Badge label={situationLabel(task)} icon={archived ? 'archive-outline' : undefined} bg={task.status === 'completed' ? colors.success : archived ? colors.accent : colors.surfaceAlt} fg={task.status === 'completed' ? colors.successDeep : archived ? colors.accentDeep : colors.text} />
+          {occ ? <Badge label={`Ocorrência ${occ}`} icon="repeat" bg={colors.accent} fg={colors.accentDeep} /> : null}
           <Badge label={`Prioridade ${PRIORITY_LABEL[task.priority].toLowerCase()}`} bg={p.bg} fg={p.fg} />
           {category ? <Badge label={category.name} bg={category.color} /> : null}
           {task.isFixed ? <Badge label="Fixo" icon="lock-closed-outline" bg={colors.accent} fg={colors.accentDeep} /> : null}
@@ -124,8 +131,20 @@ export default function TaskDetails() {
         ) : null}
       </Card>
 
+      {archived ? (
+        <Card tone="lavender">
+          <AppText variant="caption">
+            {`Arquivada em ${new Date(task.archivedAt!).toLocaleDateString('pt-BR')}: o dia planejado terminou sem conclusão. Nada foi apagado.`}
+          </AppText>
+          <Row style={{ flexWrap: 'wrap' }}>
+            <Button label="Restaurar para hoje" icon="arrow-undo-outline" small onPress={() => run((s) => s.tasks.restoreArchived(task.id))} />
+            <Button label="Marcar como concluída" icon="checkmark-done" small variant="secondary" onPress={() => run((s) => s.tasks.complete(task.id))} />
+          </Row>
+        </Card>
+      ) : null}
+
       <Row style={{ flexWrap: 'wrap' }}>
-        {taskOpen ? (
+        {archived ? null : taskOpen ? (
           <>
             <Button label="Concluir" icon="checkmark-done" onPress={() => run((s) => s.tasks.complete(task.id))} />
             <Button label="Editar" icon="create-outline" variant="secondary" onPress={() => router.push(`/task/edit?id=${task.id}`)} />

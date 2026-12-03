@@ -9,12 +9,14 @@ import { AppText } from '@/presentation/components/ui/AppText';
 import { Button, Card, Row, Screen, Sparkle } from '@/presentation/components/ui/primitives';
 import { EmptyState, ErrorState, LoadingState, SuccessBanner } from '@/presentation/components/ui/states';
 import { useMutation, useQuery } from '@/presentation/hooks/data';
-import { colors, spacing } from '@/presentation/theme/tokens';
+import { useColors } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/tokens';
 
 type Edits = Record<string, { date: string | null; time: string | null }>;
 
 /** Assistente (spec §6.7): sugestões explicadas; nada muda sem aprovação. */
 export default function Assistant() {
+  const colors = useColors();
   const { data, error, loading, reload } = useQuery(async (s) => {
     const pending = await s.assistant.listPending();
     const ids = [...new Set(pending.flatMap((p) => p.affectedTaskIds))];

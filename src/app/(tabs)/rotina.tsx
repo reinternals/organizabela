@@ -20,10 +20,12 @@ import { AppText } from '@/presentation/components/ui/AppText';
 import { Badge, Button, Card, ChipGroup, IconButton, Row, Screen, SectionHeader } from '@/presentation/components/ui/primitives';
 import { EmptyState, ErrorState, LoadingState } from '@/presentation/components/ui/states';
 import { useMutation, useNow, useQuery } from '@/presentation/hooks/data';
-import { colors, radius, spacing } from '@/presentation/theme/tokens';
+import { useColors } from '@/presentation/theme/theme';
+import { radius, spacing } from '@/presentation/theme/tokens';
 
 /** Rotina e agenda por dia e por semana (spec §6.3). */
 export default function Rotina() {
+  const colors = useColors();
   const now = useNow(60_000);
   const today = toDateKey(now);
   const [view, setView] = useState<'day' | 'week'>('day');
@@ -52,6 +54,7 @@ export default function Rotina() {
           Rotina
         </AppText>
         <Row gap={0}>
+          <IconButton icon="archive-outline" label="Tarefas arquivadas" onPress={() => router.push('/task/archived')} />
           <IconButton icon="options-outline" label="Editar rotina" onPress={() => router.push('/routine')} />
           <IconButton icon="add-circle" label="Nova tarefa" size={30} onPress={() => router.push(`/task/edit?date=${date}`)} />
         </Row>

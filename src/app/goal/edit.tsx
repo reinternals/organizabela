@@ -8,7 +8,8 @@ import { AppText } from '@/presentation/components/ui/AppText';
 import { Button, ChipGroup, Field, IconButton, Row, Screen, TextField } from '@/presentation/components/ui/primitives';
 import { ErrorState, LoadingState } from '@/presentation/components/ui/states';
 import { useMutation, useQuery } from '@/presentation/hooks/data';
-import { colors, spacing } from '@/presentation/theme/tokens';
+import { useColors } from '@/presentation/theme/theme';
+import { spacing } from '@/presentation/theme/tokens';
 
 /** Criação e edição de objetivo (spec §6.8). */
 export default function GoalEdit() {
@@ -23,6 +24,7 @@ export default function GoalEdit() {
 }
 
 function GoalForm({ goal, categories }: { goal: Goal | null; categories: Category[] }) {
+  const colors = useColors();
   const { run, running, error: saveError } = useMutation();
   const [title, setTitle] = useState(goal?.title ?? '');
   const [description, setDescription] = useState(goal?.description ?? '');

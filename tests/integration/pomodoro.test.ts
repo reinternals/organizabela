@@ -78,9 +78,9 @@ describe('Pomodoro', () => {
   it('agenda e cancela o aviso de fim de fase', async () => {
     const { services, notifications, task } = await setup();
     await services.pomodoro.startFocus(task.id);
-    expect([...notifications.scheduled.values()].some((n) => n.title.includes('Pomodoro'))).toBe(true);
+    expect(notifications.timerScheduled.size).toBe(2);
     await services.pomodoro.pause();
-    expect([...notifications.scheduled.values()].some((n) => n.title.includes('Pomodoro'))).toBe(false);
+    expect(notifications.timerScheduled.size).toBe(0);
   });
 
   it('cronômetro manual e Pomodoro respeitam a sessão única', async () => {

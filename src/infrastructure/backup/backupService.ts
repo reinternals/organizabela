@@ -4,12 +4,14 @@ import { DomainError } from '@/core/errors';
 
 import type { SqlDatabase, SqlValue } from '../database/SqlDatabase';
 import { currentSchemaVersion } from '../database/migrations';
+import { repairSeriesData } from '../database/migrations/002_archive_series';
 
 /** Ordem de inserção respeitando chaves estrangeiras (exclusão na ordem inversa). */
 export const BACKUP_TABLES = [
   'users',
   'categories',
   'tasks',
+  'task_series',
   'task_history',
   'time_sessions',
   'time_session_segments',
@@ -77,6 +79,8 @@ export class BackupService {
           rows++;
         }
       }
+      // Backups de versões anteriores não têm dia/posição das ocorrências nem o estado das séries.
+      await repairSeriesData(tx, new Date().toISOString());
       return { rows };
     });
   }

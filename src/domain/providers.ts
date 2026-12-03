@@ -28,6 +28,23 @@ export interface LocalNotificationRequest {
   data?: Record<string, string>;
 }
 
+/** Ações reais disponíveis na notificação do Pomodoro. */
+export type TimerAction = 'pause' | 'resume' | 'stop' | 'focus';
+export const TIMER_ACTIONS: TimerAction[] = ['pause', 'resume', 'stop', 'focus'];
+export const isTimerAction = (v: unknown): v is TimerAction => typeof v === 'string' && (TIMER_ACTIONS as string[]).includes(v);
+
+/** Notificação com identificador fixo (substituível): usada pelo cronômetro do Pomodoro. */
+export interface TimerNotificationContent {
+  title: string;
+  body: string;
+  /** Botões exibidos na notificação (executados sem abrir o app). */
+  actions: TimerAction[];
+  /** Persistente (não pode ser dispensada) enquanto a sessão está ativa. */
+  sticky: boolean;
+  /** Toca som/vibra (fim de fase). Falso = silenciosa (atualizações do cronômetro). */
+  alert: boolean;
+}
+
 export interface NotificationProvider {
   readonly id: string;
   getPermission(): Promise<NotificationPermission>;
@@ -36,6 +53,14 @@ export interface NotificationProvider {
   schedule(request: LocalNotificationRequest): Promise<string>;
   cancel(externalId: string): Promise<void>;
   cancelAll(): Promise<void>;
+  /** Exibe agora (ou substitui) a notificação `identifier`. Opcional: providers sem suporte ignoram. */
+  present?(identifier: string, content: TimerNotificationContent): Promise<void>;
+  /** Agenda, para `date`, a substituição da notificação `identifier` (mesmo identificador = sem duplicar). */
+  scheduleAt?(identifier: string, content: TimerNotificationContent, date: Date): Promise<void>;
+  /** Remove a notificação `identifier` da barra e cancela o agendamento com esse identificador. */
+  dismiss?(identifier: string): Promise<void>;
+  /** Ações tocadas na notificação enquanto o app está aberto. Devolve a função de cancelamento. */
+  onTimerAction?(listener: (action: TimerAction) => void): () => void;
 }
 
 // ------------------------------------------------------------ IA

@@ -19,11 +19,19 @@ export interface ActiveTimer {
  *   reinicialização do aparelho e falta de internet.
  */
 export class TimerService {
+  /** Avisado depois que o cronômetro encerra um Pomodoro (para atualizar a notificação). */
+  private afterPomodoroInterrupted: (() => Promise<void>) | null = null;
+
   constructor(private readonly ctx: AppContext) {}
 
+  onPomodoroInterrupted(fn: () => Promise<void>) {
+    this.afterPomodoroInterrupted = fn;
+  }
+
   /** Inicia (ou retoma) o cronômetro de uma tarefa. Idempotente se ela já estiver rodando. */
-  start(taskId: string): Promise<TimeSession> {
-    return this.ctx.uow.run(async (repos) => {
+  async start(taskId: string): Promise<TimeSession> {
+    let interruptedPomodoro = false;
+    const session = await this.ctx.uow.run(async (repos) => {
       const user = await requireUser(repos);
       const task = await repos.tasks.getById(taskId);
       if (!task) throw notFound('Tarefa', taskId);
@@ -33,8 +41,10 @@ export class TimerService {
       const running = await repos.sessions.getRunning(user.id);
       if (running && running.taskId === taskId && running.type === 'manual') return running;
       if (running) {
-        if (isPomodoroSession(running.type)) await endSession(this.ctx, repos, running, at);
-        else await pauseSession(this.ctx, repos, running, at);
+        if (isPomodoroSession(running.type)) {
+          await endSession(this.ctx, repos, running, at);
+          interruptedPomodoro = true;
+        } else await pauseSession(this.ctx, repos, running, at);
         if (running.taskId !== taskId) await setTaskWorkStatus(this.ctx, repos, running.taskId, 'paused');
       }
 
@@ -43,12 +53,23 @@ export class TimerService {
       if (open && open.type === 'manual') {
         session = await resumeSession(this.ctx, repos, open, at);
       } else {
-        if (open) await endSession(this.ctx, repos, open, at); // sessão de Pomodoro pausada desta tarefa
+        if (open) {
+          await endSession(this.ctx, repos, open, at); // sessão de Pomodoro pausada desta tarefa
+          interruptedPomodoro = true;
+        }
         session = await createRunningSession(this.ctx, repos, { userId: user.id, taskId, type: 'manual', at });
       }
       await setTaskWorkStatus(this.ctx, repos, taskId, 'in_progress');
       return session;
     });
+    if (interruptedPomodoro && this.afterPomodoroInterrupted) {
+      try {
+        await this.afterPomodoroInterrupted();
+      } catch (error) {
+        this.ctx.logger.warn('Falha ao atualizar a notificação do Pomodoro', { error: String(error) });
+      }
+    }
+    return session;
   }
 
   /** Pausa a sessão em execução (se houver). */

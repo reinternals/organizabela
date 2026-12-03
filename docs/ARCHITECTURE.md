@@ -92,6 +92,21 @@ Configuração inválida cai para o modo local com avisos — nunca impede a ini
 tarefas (`TaskChangeListener`) e reagenda avisos; registra cada aviso na tabela `notifications`.
 Sem permissão ou com falha, apenas registra e segue — nunca lança erro para a tela.
 
+- **Janela de avisos:** só tarefas dos próximos 7 dias recebem avisos (o Android limita os alarmes por
+  app); a manutenção diária (`topUp`) completa a janela. Reagendamentos completos rodam em segundo
+  plano e são agrupados (`requestResync`): a interface nunca espera por eles.
+- **Pomodoro:** `PomodoroService` avisa `NotificationService.pomodoroChanged(state)` após cada
+  mudança; o plano (`planPomodoroNotifications`) é puro e testado. Ações da notificação chegam pelo
+  listener (app aberto) ou pela tarefa em segundo plano `organizabela-pomodoro-action`
+  (`src/infrastructure/notifications/backgroundActions.ts`, carregada por `index.ts`), que usa a
+  mesma instância de serviços (`getAppServices`).
+
+## Manutenção diária de tarefas
+
+`TaskService.runMaintenance()` arquiva o que venceu e gera ocorrências até 28 dias à frente. Roda ao
+abrir o app, ao voltar ao primeiro plano e a cada minuto com o app aberto (`AppProvider`). Agenda,
+relatórios e listas também geram sob demanda (`OccurrenceProvider`) o período que exibem.
+
 ## Sincronização (preparada)
 
 Gatilhos SQLite gravam cada insert/update/delete das tabelas sincronizáveis em `sync_outbox`.

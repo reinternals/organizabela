@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
-import { combine, isDateKey, isTimeOfDay, toDateKey, type DateKey } from '@/core/dates';
+import { addDays, combine, isDateKey, isTimeOfDay, toDateKey, type DateKey } from '@/core/dates';
 import { DomainError, invalidState } from '@/core/errors';
 
-import { PRIORITIES, type Task, type TaskStatus } from '../types';
+import { PRIORITIES, TASK_STATUS_LABEL, type Task, type TaskStatus } from '../types';
 
 // ------------------------------------------------------------ Validação de entrada
 
@@ -16,7 +16,29 @@ export const recurrenceSchema = z
     interval: z.number().int().min(1, 'O intervalo mínimo é 1.').max(52),
     byWeekday: z.array(z.number().int().min(0).max(6)).optional(),
     until: dateKey.nullable().optional(),
+    slots: z
+      .array(
+        z.object({
+          weekday: z.number().int().min(0).max(6),
+          start: timeOfDay,
+          minutes: z.number().int().min(1).max(1440).nullable(),
+        }),
+      )
+      .max(70)
+      .optional(),
   })
+  .refine((r) => !r.slots || r.slots.length === 0 || r.freq === 'weekly', {
+    message: 'Horários por dia da semana só valem para repetição semanal.',
+    path: ['slots'],
+  })
+  .refine((r) => !r.slots || new Set(r.slots.map((s) => `${s.weekday}|${s.start}`)).size === r.slots.length, {
+    message: 'Há horários repetidos no mesmo dia.',
+    path: ['slots'],
+  })
+  // Com horários por dia, os dias da semana são os dos horários.
+  .transform((r) =>
+    r.slots && r.slots.length > 0 ? { ...r, byWeekday: [...new Set(r.slots.map((s) => s.weekday))].sort((a, b) => a - b) } : r,
+  )
   .refine((r) => r.freq !== 'weekly' || (r.byWeekday?.length ?? 0) > 0, {
     message: 'Escolha pelo menos um dia da semana.',
     path: ['byWeekday'],
@@ -110,8 +132,38 @@ export function assertTransition(from: TaskStatus, to: TaskStatus): void {
 
 export const OPEN_STATUSES: TaskStatus[] = ['pending', 'in_progress', 'paused'];
 
-export function isOpen(task: Pick<Task, 'status'>): boolean {
-  return OPEN_STATUSES.includes(task.status);
+/** Aberta = status aberto e não arquivada. Tarefas arquivadas não recebem avisos nem tempo. */
+export function isOpen(task: Pick<Task, 'status'> & { archivedAt?: string | null }): boolean {
+  return OPEN_STATUSES.includes(task.status) && !task.archivedAt;
+}
+
+export function isArchived(task: Pick<Task, 'archivedAt'>): boolean {
+  return !!task.archivedAt;
+}
+
+/** Rótulo da situação exibida (status ou "Arquivada"). */
+export function situationLabel(task: Pick<Task, 'status' | 'archivedAt'>): string {
+  return task.archivedAt ? 'Arquivada' : TASK_STATUS_LABEL[task.status];
+}
+
+/**
+ * Instante em que o "dia" de uma tarefa termina, no fuso local do aparelho.
+ * Se o fim do dia da usuária passa da meia-noite (ex.: acorda 07:30, encerra 01:30),
+ * o dia planejado só termina às 01:30 do dia seguinte; caso contrário, à meia-noite.
+ */
+export function dayEndsAt(plannedDate: DateKey, user: { wakeTime: string; dayEndTime: string }): Date {
+  const next = addDays(plannedDate, 1);
+  const crossesMidnight = user.dayEndTime < user.wakeTime;
+  return combine(next, crossesMidnight ? user.dayEndTime : '00:00');
+}
+
+/**
+ * Deve ser arquivada? Aberta, não arquivada, com dia planejado já encerrado.
+ * Tarefas sem dia planejado nunca são arquivadas; tarefas futuras também não.
+ */
+export function shouldArchive(task: Task, now: Date, user: { wakeTime: string; dayEndTime: string }): boolean {
+  if (!isOpen(task) || !task.plannedDate) return false;
+  return now.getTime() >= dayEndsAt(task.plannedDate, user).getTime();
 }
 
 export type OverdueReason = 'planned_date_passed' | 'deadline_passed' | 'scheduled_time_passed';

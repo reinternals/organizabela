@@ -42,7 +42,30 @@ export interface UserPreferences {
   notifications: NotificationPreferences;
   /** Exibe sugestões do assistente no Início. */
   showAssistantOnDashboard: boolean;
+  /** Personalização visual (cores escolhidas pela usuária; ausentes = paleta padrão). */
+  appearance: AppearancePreferences;
 }
+
+export interface AppearancePreferences {
+  colors: Partial<Record<ThemeColorKey, string>>;
+}
+
+/** Cores personalizáveis (tokens semânticos). */
+export type ThemeColorKey =
+  | 'background'
+  | 'surfaceAlt'
+  | 'surface'
+  | 'primary'
+  | 'primarySoft'
+  | 'accent'
+  | 'accentDeep'
+  | 'text'
+  | 'textMuted'
+  | 'textOnPrimary'
+  | 'border'
+  | 'tabBar'
+  | 'tabActive'
+  | 'tabInactive';
 
 export interface User {
   id: string;
@@ -89,6 +112,20 @@ export interface RecurrenceRule {
   byWeekday?: number[];
   /** Último dia possível (inclusive). */
   until?: DateKey | null;
+  /**
+   * Horários por dia da semana (somente 'weekly'): a MESMA tarefa acontece em dias diferentes
+   * com horários/durações próprios (ex.: ter e sáb 17:05, dom 15:05) e até mais de uma vez no dia.
+   * Ausente = todas as ocorrências usam o horário da tarefa.
+   */
+  slots?: RecurrenceSlot[];
+}
+
+export interface RecurrenceSlot {
+  weekday: number;
+  /** Início no dia (HH:mm). Também identifica a ocorrência dentro do dia. */
+  start: TimeOfDay;
+  /** Duração própria deste horário (minutos). */
+  minutes: number | null;
 }
 
 export interface Task {
@@ -112,6 +149,30 @@ export interface Task {
   /** Compromisso fixo: sugestões automáticas nunca o movem. */
   isFixed: boolean;
   completedAt: Iso | null;
+  /**
+   * Arquivada automaticamente quando o dia planejado terminou sem conclusão.
+   * Não é conclusão nem cancelamento: o status original é preservado.
+   */
+  archivedAt: Iso | null;
+  /** Dia original da ocorrência na série (não muda ao reagendar). */
+  occurrenceDate: DateKey | null;
+  /** Posição da ocorrência na série (1, 2, 3...). Persistida: não muda ao concluir/arquivar/reagendar. */
+  occurrenceIndex: number | null;
+  /** Horário original da ocorrência no dia (séries com vários horários). Não muda ao reagendar. */
+  occurrenceSlot: TimeOfDay | null;
+  createdAt: Iso;
+  updatedAt: Iso;
+}
+
+/** Estado de geração de uma série recorrente (tabela task_series). */
+export interface TaskSeries {
+  /** Igual ao `seriesId` das ocorrências. */
+  id: string;
+  userId: string;
+  /** Primeiro dia da série: âncora da regra de recorrência. */
+  anchorDate: DateKey;
+  /** Ocorrências já materializadas até este dia (inclusive). Excluir uma ocorrência não a recria. */
+  generatedThrough: DateKey;
   createdAt: Iso;
   updatedAt: Iso;
 }

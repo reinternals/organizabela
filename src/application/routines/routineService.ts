@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { addDays, isDateKey, isTimeOfDay, toDateKey, type DateKey } from '@/core/dates';
+import { addDays, displayTime, extendEndTime, isDateKey, isTimeOfDay, timeToMinutes, toDateKey, type DateKey } from '@/core/dates';
 import { validationError, notFound } from '@/core/errors';
 import {
   dayWindow,
@@ -15,6 +15,7 @@ import { compareTasks, isOpen } from '@/domain/tasks/taskRules';
 import type { Routine, RoutineItem, RoutineItemKind, Task } from '@/domain/types';
 
 import { nowIso, requireUser, type AppContext } from '../context';
+import type { OccurrenceProvider } from '../tasks/taskService';
 
 const time = z.string().refine(isTimeOfDay, 'Horário inválido (use HH:mm).');
 const dateKey = z.string().refine(isDateKey, 'Data inválida.');
@@ -39,10 +40,18 @@ export const routineItemSchema = z
     /** null = todos os dias. */
     weekdays: z.array(z.number().int().min(0).max(6)).nullable(),
     startTime: time,
-    endTime: time,
+    // Aceita "24:30" (fim no dia seguinte) vindo de itens já salvos.
+    endTime: z.string().refine((t) => isTimeOfDay(displayTime(t)) && /^\d{2}:\d{2}$/.test(t), 'Horário inválido (use HH:mm).'),
     isFixed: z.boolean().default(false),
   })
-  .refine((v) => v.endTime > v.startTime, { message: 'O fim precisa ser depois do início.', path: ['endTime'] })
+  .refine((v) => displayTime(v.endTime) !== v.startTime, { message: 'O fim precisa ser diferente do início.', path: ['endTime'] })
+  // Fim antes do início = termina no dia seguinte (ex.: academia 22:30 → 00:30).
+  .transform((v) => ({ ...v, endTime: extendEndTime(v.startTime, displayTime(v.endTime)) }))
+  // Limite do formato salvo (até "29:59"): quem passa da meia-noite termina até 05:59.
+  .refine((v) => timeToMinutes(v.endTime) < 30 * 60, {
+    message: 'Atividades que passam da meia-noite podem terminar até 05:59.',
+    path: ['endTime'],
+  })
   .refine((v) => v.weekdays === null || v.weekdays.length > 0, {
     message: 'Escolha pelo menos um dia.',
     path: ['weekdays'],
@@ -86,7 +95,11 @@ function parse<T extends z.ZodTypeAny>(schema: T, input: unknown): z.output<T> {
 
 /** Rotina diária/semanal e agenda (spec §6.3). */
 export class RoutineService {
-  constructor(private readonly ctx: AppContext) {}
+  constructor(
+    private readonly ctx: AppContext,
+    /** Gera ocorrências recorrentes sob demanda: qualquer dia/semana pode ser visto, sem depender do andamento. */
+    private readonly occurrences?: OccurrenceProvider,
+  ) {}
 
   async listRoutines(): Promise<(Routine & { items: RoutineItem[] })[]> {
     const repos = this.ctx.uow.repos;
@@ -214,6 +227,7 @@ export class RoutineService {
   // ------------------------------------------------------------------ agenda
 
   async agendaForDate(date: DateKey): Promise<DayAgenda> {
+    await this.occurrences?.ensureOccurrencesThrough(date);
     const repos = this.ctx.uow.repos;
     const user = await repos.users.getCurrent();
     if (!user) throw notFound('Perfil', 'current');
@@ -225,6 +239,7 @@ export class RoutineService {
   }
 
   async agendaForWeek(startDate: DateKey): Promise<DayAgenda[]> {
+    await this.occurrences?.ensureOccurrencesThrough(addDays(startDate, 6));
     const repos = this.ctx.uow.repos;
     const user = await repos.users.getCurrent();
     if (!user) throw notFound('Perfil', 'current');

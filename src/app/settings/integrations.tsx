@@ -6,16 +6,18 @@ import { AppText } from '@/presentation/components/ui/AppText';
 import { Badge, Button, Card, Row, Screen, SectionHeader } from '@/presentation/components/ui/primitives';
 import { ErrorState, LoadingState } from '@/presentation/components/ui/states';
 import { useMutation, useQuery } from '@/presentation/hooks/data';
-import { colors } from '@/presentation/theme/tokens';
+import { useColors } from '@/presentation/theme/theme';
+import type { AppColors } from '@/presentation/theme/tokens';
 
-const STATE_STYLE = {
+const stateStyle = (colors: AppColors) => ({
   available: { label: 'Conectada', bg: colors.success, fg: colors.successDeep, icon: 'checkmark-circle' as const },
   disabled: { label: 'Desativada', bg: colors.surfaceAlt, fg: colors.textMuted, icon: 'remove-circle-outline' as const },
   unavailable: { label: 'Indisponível', bg: colors.warning, fg: colors.warningDeep, icon: 'cloud-offline-outline' as const },
-};
+});
 
 /** Integrações opcionais (spec §3 e §6.10–6.12). Nenhuma é necessária para usar o app. */
 export default function Integrations() {
+  const colors = useColors();
   const { data, error, loading, reload } = useQuery(async (s) => ({
     mode: s.integrations.mode,
     warnings: s.integrations.warnings,
@@ -51,7 +53,7 @@ export default function Integrations() {
       )}
 
       {data.list.map((i) => {
-        const st = STATE_STYLE[i.status.state];
+        const st = stateStyle(colors)[i.status.state];
         return (
           <Card key={i.id}>
             <Row style={{ justifyContent: 'space-between' }}>
